@@ -1,0 +1,53 @@
+name: Release guard
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Published release tag (vX.Y.Z)
+        required: true
+        type: string
+    outputs:
+      commit:
+        description: Full release commit verified against main
+        value: ${{ jobs.verify.outputs.commit }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the release tag belongs to main
+        id: tag
+        env:
+          TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a release tag in vX.Y.Z format"
+            exit 1
+          fi
+          commit=$(git rev-parse --verify "refs/tags/${TAG}^{commit}")
+          if [[ "$GITHUB_EVENT_NAME" == release && "$commit" != "$GITHUB_SHA" ]]; then
+            echo "::error::Release tag moved since publication"
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run manual deployments from main"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::The release commit must already be on main"
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"

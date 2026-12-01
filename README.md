@@ -181,6 +181,10 @@ Gabriel owns lint, training, tests and image-build CI. Asier owns release-trigge
 
 ## Releases and rollback
 
+Publishing a GitHub Release tagged `vX.Y.Z` from `main` starts [CD - Deploy to Render](.github/workflows/deploy.yml). The [release guard](.github/workflows/release-guard.yml) resolves the tag to its reviewed commit. CD runs CI on that commit, verifies the W&B `prod` download, smoke-tests the image and publishes it to GHCR. Set the repository secret `RENDER_DEPLOY_HOOK_URL` and variable `RENDER_SERVICE_URL` when the Render image-backed service is ready. Make the first GHCR image public, connect Render, then re-run the failed deploy job if it was waiting for those settings.
+
+To roll back or roll forward, open **Actions → CD - Deploy to Render → Run workflow**, select `main`, and enter the previously published tag. The workflow reads the commit and model version from the image, deploys its digest, and exercises the live health and prediction endpoints. The run summary records the digest and model version. Record the successful run link and observed values for each release.
+
 Follow the [final delivery checklist](docs/DELIVERY_CHECKLIST.md) for graded criteria, milestone owners, outstanding gaps and verification evidence. These checkpoints adapt the course walkthrough to the crypto pipeline. Add the run links, artifact versions, image tags and live service URL as each step is verified. [Course reference](https://github.com/2026-IE-MLOps-Course/3-mlops-CICD)
 
 1. **Release the baseline.** Once CI passes on `main`, publish a release from the reviewed commit. Use these checks when implementing and testing CD:
