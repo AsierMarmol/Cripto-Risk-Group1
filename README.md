@@ -71,13 +71,47 @@ Load Binance archives, normalize UTC opening times, clean and validate candles, 
 
 ## Setup
 
-Create the native environment with `conda env create -f environment.yml`. Use the current file for experiment tracking. The exact Linux x86-64 build for CI and Docker is recorded in `conda-lock.yml`. After editing dependencies regenerate the lock and commit both files.
+On macOS, Windows or Linux, create the environment from `environment.yml`:
+
+```sh
+conda env create -f environment.yml
+conda activate crypto-volatility-mlops
+```
+
+CI and Docker install the exact Linux x86-64 versions from `conda-lock.yml`. To rebuild them on Linux, with conda-lock 4.1.0 available:
+
+```sh
+conda-lock install --name crypto-volatility-mlops conda-lock.yml
+```
+
+`environment.yml` pins the libraries that shape the saved model. After editing it, run `conda-lock -p linux-64 -f environment.yml` and commit both files together.
 
 ## Get the data
 
-Place the monthly BTCUSDT, ETHUSDT and SOLUSDT archives under `data/raw/<symbol>/` or set `ML_RAW_DIR`. The loader accepts the original headerless one-minute CSVs. Once the three asset folders are tracked by DVC, Gabriel will verify a pull from a clean checkout and record the shared remote and command here. Once the DVC pipeline and lock file are on the branch, use `dvc pull` to retrieve the tracked inputs and `dvc repro` to reproduce the committed baseline. [Raw data layout](data/raw/README.md)
+The 54 monthly CSVs (about 362 MB) live on DagsHub. Git keeps one DVC pointer per asset: `data/raw/BTCUSDT.dvc`, `ETHUSDT.dvc` and `SOLUSDT.dvc`. The shared remote is in `.dvc/config`.
+
+Create an access token in your DagsHub user settings. Set your own username once, then enter the token without showing it. In a macOS zsh terminal, replace `your-dagshub-username` and run:
+
+```sh
+dvc remote modify dagshub --local auth basic
+dvc remote modify dagshub --local user your-dagshub-username
+read -rs "T?DagsHub token: " && dvc remote modify dagshub --local password "$T"; unset T
+dvc pull
+```
+
+In another shell, pass the token to the same `password` setting without saving it in the shell history. Credentials go to `.dvc/config.local`, which Git ignores. Never commit or share that file.
+
+`dvc status` compares the local files with the recorded fingerprints. Do not open and save a CSV, because that changes its fingerprint; `dvc checkout` restores it. The loader also accepts archives in another folder through `ML_RAW_DIR`, but DVC does not track that folder. [Raw data layout](data/raw/README.md)
 
 ## Run
+
+After `dvc pull`, run the whole pipeline through DVC:
+
+```sh
+dvc repro
+```
+
+It runs `python -m src.main` when the code, settings or data changed, and updates `dvc.lock`. Commit the updated lock with the change that caused it. When the gate fails, the stage fails, no model is left behind and the lock is unchanged.
 
 `python -m src.main` uses the repository configuration. A successful gate returns exit code 0 and saves `models/model.joblib`, clean candles, the pre-test selection record, predictions and metrics. A failed gate returns 1, logs the decision and writes `reports/metrics.json` with `artifact: null`. Previous outputs may still exist. Read the current report before loading a model. Logs append to `logs/pipeline.log`.
 
@@ -91,15 +125,59 @@ Only a passing validation run publishes a model artifact. A reviewer checks the 
 
 ## API
 
-Gabriel will publish the tested `/health` and `/predict` interfaces. Local replay already accepts a window of 60 completed candles. [Input contract](data/inference/README.md)
+`src/api.py` loads `models/model.joblib` once and scores through `src/candle_contract.py`. It serves **historical replay** with an uncalibrated ranking score. It is not a probability or a live alert. After a passing run:
+
+```sh
+uvicorn src.api:app --reload
+```
+
+Open http://127.0.0.1:8000/docs, or send the committed sample (the last 60 BTCUSDT candles of September 2026). On Windows PowerShell write `curl.exe`:
+
+```sh
+curl http://127.0.0.1:8000/predict -H "Content-Type: application/json" --data "@scripts/sample_request.json"
+```
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /health` | 200 with `status`, `model_loaded`, `model_version` and `git_commit`; 503 when no model is loaded |
+| `POST /predict` | `symbol`, `risk_score` (0 to 1), `decision_time`, `horizon_minutes` (15), `model_version` and `git_commit` |
+| `GET /` | Redirect to `/docs` |
+
+A request holds `symbol` (BTCUSDT, ETHUSDT or SOLUSDT) and exactly 60 consecutive completed one-minute candles, oldest first. Each candle holds `open_time` (ISO 8601 with a timezone), `open`, `high`, `low`, `close`, `volume` and `trades`. Extra fields are rejected.
+
+| Code | Meaning |
+| --- | --- |
+| 422 | Broken schema or candle rule, such as 59 candles, a missing minute or a negative price |
+| 503 | Model not loaded: run the pipeline first |
+| 500 | Unexpected error; details are in the service log only |
+
+Every response carries an `X-Correlation-ID` header, logged with the path, status and latency. Check a running service with `python scripts/smoke_test.py --url http://127.0.0.1:8000`. It exits with 1 when a check fails. [Input contract](data/inference/README.md)
 
 ## Docker
 
-Gabriel will document the Linux image build and smoke test once the serving image exists.
+The image holds the locked runtime packages, `config.yaml`, the serving modules and one model. `.dockerignore` is an allow-list. Run the pipeline first so `models/model.joblib` exists, then:
+
+```sh
+docker build --platform linux/amd64 --build-arg MODEL_VERSION=local-test --build-arg GIT_COMMIT=$(git rev-parse HEAD) -t crypto-api:local .
+docker run -d --platform linux/amd64 --name crypto-api -p 8000:8000 crypto-api:local
+python scripts/smoke_test.py --url http://127.0.0.1:8000 --timeout 180 --expect-model-version local-test
+docker rm -f crypto-api
+```
+
+`/health` reports `MODEL_VERSION` and `GIT_COMMIT` from the build. The service runs as a non-root user and listens on `PORT` (default 8000).
 
 ## CI/CD
 
-Gabriel owns lint, training, tests and image-build CI. Asier owns release-triggered CD. Squash reviewed `feature/*` PRs into `dev`. For release, review `dev` into `main` and create a merge commit. Once the jobs exist and have run successfully, require `lint` and `test-and-build`. The latter should run the validation gate, check branch coverage, build the image from the Linux lock and smoke-test the 60-candle prediction contract.
+`.github/workflows/ci.yml` runs on every pull request to `dev` or `main`, on every push to `main`, and from the release workflow.
+
+| Job | What it checks |
+| --- | --- |
+| `lint` | flake8 |
+| `test-and-build` | Locked environment, `dvc pull`, `dvc repro` with the quality gate, tests, at least 90% branch coverage with no skipped tests, image build and container smoke test |
+
+W&B is off in CI, and the model trained there is never published. Each run shows the gate result in its summary and keeps the pipeline log, metrics, coverage and lock as an artifact. The first green run was on [PR #27](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46679863627).
+
+Gabriel owns lint, training, tests and image-build CI. Asier owns release-triggered CD. Squash reviewed `feature/*` PRs into `dev`. For release, review `dev` into `main` and create a merge commit. Require `lint` and `test-and-build` on both branches.
 
 ## Releases and rollback
 
