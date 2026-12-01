@@ -20,6 +20,7 @@ The standalone setup note (pip/`requirements.txt`, Python 3.14) predates the tea
 
 Generated files stay out of Git: the modular notebook writes `data/processed/`, `models/` and `reports/`;
 the standalone notebook writes `results/metrics/` and `results/model/`. Load joblib files only from trusted runs.
+The modular source now reads config.yaml and reloads models/model.joblib after a passing gate. Published cell outputs below record the earlier run.
 Committed outputs replace local folders with `<repo>` and `<ML_RAW_DIR>`.
 
 ## Recorded execution — 10 November 2026

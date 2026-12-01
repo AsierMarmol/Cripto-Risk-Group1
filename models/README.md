@@ -1,13 +1,9 @@
 # Model artifacts
 
-The pipeline writes candidate bundles to candidates/model.joblib when the validation gate passes,
-or failed_candidates/model.joblib when it fails. Neither route overwrites an accepted model.joblib.
-Rerunning the same route replaces that route's experimental candidate; this is not a release registry.
+A passing validation run writes `models/model.joblib`. The fitted pipeline and preprocessing are in the bundle alongside feature definitions, predictor order, training cutoffs and provenance. Its metadata records `gate_passed` and `uncalibrated`. Human approval and registry promotion are separate steps. Each passing local run replaces this file.
 
-Bundles contain fitted preprocessing/model, predictor order, feature definitions, training-only per-asset cutoffs,
-settings, uncalibrated status and provenance. The version identifies the recipe/data/source fingerprint;
-reports/metrics.json records the serialized artifact's SHA-256 separately.
-Passing the gate leaves approval_status as candidate_pending_review; failure gives failed_quality_gate.
+A rejected run writes its metrics with `artifact: null` and leaves any existing bundle untouched. Check the latest report before using a bundle. On success, compare the SHA-256 in the report to the file before replay.
+
 Only trusted serialized artifacts should be loaded. Generated models are ignored by Git.
 
 Local verification on 10 November 2026 reloaded the real-data candidate in a fresh process with fitting disabled

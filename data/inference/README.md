@@ -28,7 +28,7 @@ from src import infer
 # window is the caller-supplied DataFrame satisfying the contract above.
 score = infer.score_candles(
     window,
-    Path("models/candidates/model.joblib"),
+    Path("models/model.joblib"),
     as_of="2026-09-30T23:45:00+00:00",
     unit="ms",
 )
