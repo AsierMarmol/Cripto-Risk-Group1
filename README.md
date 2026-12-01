@@ -49,7 +49,7 @@ Confirm participants, rates, case selection and the start date before timing. On
 
 ## Live links
 
-The source and release history are on [GitHub](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases). The team will add the verified DagsHub remote, W&B runs and Render service here as they become available.
+The source and release history are on [GitHub](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases). The [tracked baseline run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/gm3aepnl) records the model and validation metrics. The team will add the verified DVC remote and Render service as they become available.
 
 ## Quick start
 
@@ -137,3 +137,4 @@ Asier owns config, logging, quality gate, tracking, CD and release recovery. Gab
 - `v1.0.0` records the first source release. The first-deliverable evidence and original five-person assignments remain in its history.
 - PR #18 addressed business and inference feedback. PR #20 introduced the Linux dependency lock.
 - A1 moves runtime settings to YAML, adds persistent logs and prevents failed runs from publishing a new model.
+- A2 trained the candidate for the planned first live release (`v2.0.0`) at Git revision `d3594d9`. Validation macro AP was 0.514824 against a 0.490392 gate. The registry download of `crypto-volatility-model:v0` matched the training SHA-256 and reproduced one saved historical score per asset. The run fingerprint covers 54 input files. Asset DVC pointers were unavailable at that revision. [Baseline experiment](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/gm3aepnl)
