@@ -1,7 +1,5 @@
 """Cross-module release checks using public interfaces and disposable synthetic data."""
 
-import copy
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -86,7 +84,7 @@ def test_unit_release_predictors_exclude_future_labels_and_timestamps():
     from src import main
 
     for role in ["future_volatility_col", "target_col", "time_col"]:
-        settings = copy.deepcopy(main.SETTINGS)
+        settings = main.resolved_settings()
         settings["features"]["numeric"].append(settings["columns"][role])
         with pytest.raises(ValueError, match="exclude"):
             main._input_columns(settings)

@@ -1,5 +1,3 @@
-# Logs
+# Pipeline logs
 
-Reserved for later persistent logging. This stage reports progress in the terminal;
-custom logger modules and service logging are deferred. No pipeline.log output is promised.
-Generated logs are ignored by Git; this README may be tracked. Never log credentials.
+The CLI writes progress and the validation decision to the console and appends to `logs/pipeline.log`. Configure the level and file in `config.yaml`. Generated logs are ignored by Git.

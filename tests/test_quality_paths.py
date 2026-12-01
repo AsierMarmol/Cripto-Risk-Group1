@@ -298,7 +298,7 @@ def test_integration_pipeline_rejects_out_of_scope_dates_and_missing_evaluation_
     with pytest.raises(ValueError, match="outside approved date scope"):
         main.run_pipeline(settings)
     settings["scope"] = None
-    table = main._prepare_table(settings)
+    _, table = main._prepare_table(settings)
     splits, _ = main._labelled_splits(table, settings)
     invalid_gate = copy.deepcopy(settings)
     invalid_gate["quality_gate"]["split"] = "test"
