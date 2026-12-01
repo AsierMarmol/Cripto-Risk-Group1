@@ -35,6 +35,14 @@ START = pd.Timestamp("2026-01-01 00:00:00", tz="UTC")
 MICROSECONDS_PER_MINUTE = 60_000_000
 
 
+@pytest.fixture(autouse=True)
+def isolate_training_environment(monkeypatch):
+    """Keep local training credentials and data paths outside synthetic test runs."""
+    monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
+    monkeypatch.setenv("WANDB_MODE", "disabled")
+    monkeypatch.delenv("ML_RAW_DIR", raising=False)
+
+
 def make_raw_candles(
     minutes: int, seed: int, start: pd.Timestamp = START
 ) -> pd.DataFrame:

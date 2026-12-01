@@ -51,3 +51,9 @@ See the main README for the latest measured suite and grading results.
 
 First-deliverable snapshot: 150 passed, zero failures/errors/skips; statement coverage 99.87%, branch coverage 99.29%.
 Two main.py branch outcomes remain outside the in-process coverage run; the actual full-data CLI was checked separately.
+
+## Offline training tracking
+
+Run `python -m pytest tests/test_tracking.py` from the repository root. The tests run the CLI with temporary synthetic data and replace the W&B SDK with a test double. They check validation metrics, the saved model on a passing gate, preservation of a previous model on rejection, disabled tracking, and run finalization on errors. They require no credentials or DagsHub remote.
+
+`tests/test_registry.py` exercises alias resolution, SHA-256 verification, atomic installation and the release job output using a local test double.
