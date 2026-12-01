@@ -1,0 +1,22 @@
+**
+
+# Allow-list: everything is ignored above, then only what the serving image needs is let in
+!Dockerfile
+!conda-lock.yml
+!config.yaml
+
+# The API and every module it imports
+!src/__init__.py
+!src/api.py
+!src/candle_contract.py
+!src/config.py
+!src/logger.py
+
+# The one saved model
+!models/model.joblib
+
+# Safety net: never ship these, even if a rule above changes
+**/__pycache__
+**/*.pyc
+.env
+.env.*
