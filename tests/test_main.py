@@ -1,6 +1,5 @@
 """Chronological orchestration, frozen thresholds and reproducible inference."""
 
-import copy
 import json
 import subprocess
 import sys
@@ -110,16 +109,17 @@ def test_unit_gate_rejects_invalid_evidence(case):
 
 
 def test_unit_settings_are_portable_and_not_mutated(tmp_path):
-    before = copy.deepcopy(main.SETTINGS)
+    before = main.resolved_settings()
     resolved = main.resolved_settings(
         raw_dir=tmp_path / "external", output_root=tmp_path / "outputs"
     )
     assert all(path.is_absolute() for path in resolved["paths"].values())
+    assert resolved["paths"]["model"] == tmp_path / "outputs/models/model.joblib"
     assert resolved["paths"]["raw_dir"] == tmp_path / "external"
     resolved["features"]["numeric"].append("changed")
-    assert main.SETTINGS == before
-    assert main.SETTINGS["target"] == {"horizon": 15, "quantile": 0.9}
-    assert main.SETTINGS["quality_gate"]["min_ratio_vs_benchmark"] == 1.2
+    assert main.resolved_settings() == before
+    assert main.resolved_settings()["target"] == {"horizon": 15, "quantile": 0.9}
+    assert main.resolved_settings()["quality_gate"]["min_ratio_vs_benchmark"] == 1.2
 
 
 def test_unit_training_cutoffs_exclude_later_and_purged_rows(cfg):
@@ -129,7 +129,7 @@ def test_unit_training_cutoffs_exclude_later_and_purged_rows(cfg):
         frame["future_rv"] = np.arange(len(frame)) % 10 + 1.0
         frame.loc[frame.open_time >= "2026-01-01 23:45", "future_rv"] = 1_000_000.0
         frames.append(frame)
-    settings = copy.deepcopy(main.SETTINGS)
+    settings = main.resolved_settings()
     settings.update(cfg)
     splits, cutoffs = main._labelled_splits(
         pd.concat(frames, ignore_index=True), settings
@@ -143,46 +143,63 @@ def test_unit_training_cutoffs_exclude_later_and_purged_rows(cfg):
 
 
 def test_unit_inventory_rejects_missing_asset_before_training(cfg):
-    settings = copy.deepcopy(main.SETTINGS)
+    settings = main.resolved_settings()
     settings.update(cfg)
     settings["rules"]["allowed_symbols"].append("MISSING")
     with pytest.raises(ValueError, match="inventory"):
         main.run_pipeline(settings)
 
 
-def test_integration_entrypoint_saves_failed_candidate_without_overwriting_accepted(
-    cfg, monkeypatch
-):
-    settings = copy.deepcopy(main.SETTINGS)
-    settings.update(cfg)
-    settings["quality_gate"]["min_ratio_vs_benchmark"] = 1000.0
-    sentinel = settings["paths"]["model"]
-    sentinel.parent.mkdir(parents=True, exist_ok=True)
-    sentinel.write_bytes(b"accepted-artifact-must-survive")
+@pytest.mark.parametrize("existing", [False, True])
+def test_failed_gate_writes_metrics_only(config_path, cfg, existing, monkeypatch):
+    import yaml
+
+    settings = yaml.safe_load(config_path.read_text())
+    settings["quality_gate"]["min_ratio_vs_benchmark"] = 1000
+    config_path.write_text(yaml.safe_dump(settings))
+    monkeypatch.delenv("ML_RAW_DIR", raising=False)
+    paths = cfg["paths"]
+    if existing:
+        paths["model"].parent.mkdir(parents=True)
+        paths["model"].write_bytes(b"previous run")
+    assert main.main(["--config", str(config_path)]) == 1
+    report = json.loads(paths["metrics"].read_text())
+    assert report["artifact"] is None
+    assert report["approval_status"] == "failed_quality_gate"
+    assert not report["quality_gate"]["passed"]
+    assert "test" not in report
+    assert "no model saved" in paths["log_file"].read_text()
+    assert not paths["predictions"].exists()
+    assert not paths["clean_data"].exists()
+    assert not paths["metrics"].with_name("selection_lock.json").exists()
+    if existing:
+        assert paths["model"].read_bytes() == b"previous run"
+    else:
+        assert not paths["model"].exists()
+
+
+def test_integration_entrypoint_saves_gated_bundle(config_path, cfg, monkeypatch):
+    monkeypatch.delenv("ML_RAW_DIR", raising=False)
+    settings = cfg
     calls = []
     evaluate_model = main.evaluate.evaluate_model
 
     def recorded_evaluation(*args, **kwargs):
-        lock = settings["paths"]["metrics"].with_name("selection_lock.json")
         if calls:
-            assert (
-                lock.exists()
-            ), "Selection must be locked before final-period evaluation"
-            assert json.loads(lock.read_text())["quality_gate"]["passed"] is False
+            lock = settings["paths"]["metrics"].with_name("selection_lock.json")
+            assert json.loads(lock.read_text())["quality_gate"]["passed"]
         calls.append(True)
         return evaluate_model(*args, **kwargs)
 
     monkeypatch.setattr(main.evaluate, "evaluate_model", recorded_evaluation)
-    monkeypatch.setattr(main, "SETTINGS", settings)
-    monkeypatch.setenv("ML_RAW_DIR", str(settings["paths"]["raw_dir"]))
-    assert main.main() is None
+    assert main.main(["--config", str(config_path)]) == 0
     assert len(calls) == 2
-    assert sentinel.read_bytes() == b"accepted-artifact-must-survive"
     report = json.loads(settings["paths"]["metrics"].read_text())
-    assert report["quality_gate"]["passed"] is False
-    assert "failed_candidates" in report["artifact"]
-    assert report["approval_status"] == "failed_quality_gate"
+    assert Path(report["artifact"]) == settings["paths"]["model"]
+    assert report["approval_status"] == "gate_passed"
     bundle = utils.load_model(Path(report["artifact"]))
+    json.dumps(bundle["metadata"], allow_nan=False)
+    assert bundle["metadata"]["calibration_status"] == "uncalibrated"
     assert set(bundle["metadata"]["label_cutoffs"]) == {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
     assert "prior" in bundle["metadata"]["test_status"]
     assert "future_rv" not in bundle["metadata"]["predictor_order"]

@@ -1,6 +1,7 @@
 # Evaluation outputs
 
-The pipeline generates metrics.json, predictions.csv and selection_lock.json here.
+Every completed gate evaluation writes metrics.json. A passing run also writes predictions.csv and selection_lock.json.
+A failed validation gate skips final-period diagnostics and preserves earlier outputs. Check the latest report before using the model.
 The metrics report includes validation/final-period per-asset AP, equal-weight macro AP, same-row RV benchmark,
 the fixed relative gate, label cutoffs, split row counts, candidate path/status, source/data hashes and versions.
 selection_lock.json records the selected settings/predictors and validation gate before final-period diagnostics;
