@@ -329,9 +329,7 @@ def _write_outputs(
     """Save the model, the test-period predictions and the run report."""
     paths, columns = (cfg["paths"], cfg["columns"])
     model_path = paths["model"]
-    portable_settings = {
-        k: v for k, v in results["evidence"]["settings"].items() if k != "paths"
-    }
+    portable_settings = results["evidence"]["settings"]
     metadata = {
         "approval_status": "gate_passed",
         "validation_gate_pass": results["quality_gate"]["passed"],
@@ -343,7 +341,7 @@ def _write_outputs(
         "calibration_status": "uncalibrated",
         "test_status": "prior analytical exposure; not independent confirmation",
     }
-    metadata["evidence"] = {**results["evidence"], "settings": portable_settings}
+    metadata["evidence"] = results["evidence"]
     identity = {
         "training": cfg["training"],
         "features": cfg["features"],
@@ -363,7 +361,8 @@ def _write_outputs(
     )
     identifiers = test[[columns["symbol_col"], columns["time_col"]]]
     utils.save_csv(pd.concat([identifiers, predictions], axis=1), paths["predictions"])
-    utils.write_json(results, paths["metrics"])
+    # The saved filename resolves within the configured model directory on any host.
+    utils.write_json({**results, "artifact": model_path.name}, paths["metrics"])
 
 
 def _run_evidence(cfg: dict) -> dict:
@@ -379,9 +378,9 @@ def _run_evidence(cfg: dict) -> dict:
         },
         "source_hashes": {
             p.name: utils.file_sha256(p)
-            for p in Path(__file__).resolve().parent.glob("*.py")
+            for p in sorted(Path(__file__).resolve().parent.glob("*.py"))
         },
-        "settings": {**cfg, "paths": {k: str(v) for k, v in cfg["paths"].items()}},
+        "settings": {key: value for key, value in cfg.items() if key != "paths"},
         "data_manifest": {path.name: utils.file_sha256(path) for path in raw_files},
         "training": cfg["training"],
         "split": cfg["split"],

@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 from src import main, utils
-from tests.conftest import make_clean_candles
+from tests.conftest import make_clean_candles, write_test_config
 
 
 def _split_frame():
@@ -178,6 +178,22 @@ def test_failed_gate_writes_metrics_only(config_path, cfg, existing, monkeypatch
         assert not paths["model"].exists()
 
 
+@pytest.mark.parametrize("min_ratio", [1.20, 1000.0])
+def test_metrics_bytes_survive_checkout_relocation(tmp_path, raw_dir, min_ratio):
+    reports = []
+    for name in ("checkout-one", "checkout-two"):
+        root = tmp_path / name
+        root.mkdir()
+        config = write_test_config(root, raw_dir)
+        settings = main.resolved_settings(config_path=config)
+        settings["quality_gate"]["min_ratio_vs_benchmark"] = min_ratio
+        result = main.run_pipeline(settings)
+        reports.append(settings["paths"]["metrics"].read_bytes())
+        assert result["quality_gate"]["passed"] == (min_ratio == 1.20)
+    assert reports[0] == reports[1]
+    assert "paths" not in json.loads(reports[0])["evidence"]["settings"]
+
+
 def test_integration_entrypoint_saves_gated_bundle(config_path, cfg, monkeypatch):
     monkeypatch.delenv("ML_RAW_DIR", raising=False)
     settings = cfg
@@ -195,9 +211,10 @@ def test_integration_entrypoint_saves_gated_bundle(config_path, cfg, monkeypatch
     assert main.main(["--config", str(config_path)]) == 0
     assert len(calls) == 2
     report = json.loads(settings["paths"]["metrics"].read_text())
-    assert Path(report["artifact"]) == settings["paths"]["model"]
+    artifact = settings["paths"]["model"].parent / report["artifact"]
+    assert artifact == settings["paths"]["model"]
     assert report["approval_status"] == "gate_passed"
-    bundle = utils.load_model(Path(report["artifact"]))
+    bundle = utils.load_model(artifact)
     json.dumps(bundle["metadata"], allow_nan=False)
     assert bundle["metadata"]["calibration_status"] == "uncalibrated"
     assert set(bundle["metadata"]["label_cutoffs"]) == {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
@@ -255,7 +272,7 @@ def test_integration_entrypoint_saves_gated_bundle(config_path, cfg, monkeypatch
             sys.executable,
             "-c",
             script,
-            report["artifact"],
+            str(artifact),
             str(payload),
             (end + pd.Timedelta(minutes=1)).isoformat(),
         ],

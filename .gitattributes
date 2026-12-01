@@ -1,0 +1,3 @@
+# DVC fingerprints these tracked training inputs byte for byte.
+/src/*.py text eol=lf
+/config.yaml text eol=lf
