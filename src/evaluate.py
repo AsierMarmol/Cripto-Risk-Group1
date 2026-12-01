@@ -63,7 +63,7 @@ def evaluate_scores(
 
 
 def _evaluate_group_model(
-    model, x_eval: pd.DataFrame, y_eval: pd.Series, group_column: str
+    model: object, x_eval: pd.DataFrame, y_eval: pd.Series, group_column: str
 ) -> dict[str, float]:
     """Score a fitted pipeline's probabilities on unseen rows.
 

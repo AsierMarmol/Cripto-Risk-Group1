@@ -16,6 +16,7 @@ import platform
 from pathlib import Path
 
 import pandas as pd
+from sklearn.pipeline import Pipeline
 
 from src import clean_data, evaluate, features, infer, load_data
 from src import target as target_module
@@ -443,7 +444,9 @@ def _train_and_evaluate(splits: dict, cfg: dict) -> tuple:
     return (model, results)
 
 
-def _write_outputs(model, test: pd.DataFrame, results: dict, cfg: dict) -> None:
+def _write_outputs(
+    model: Pipeline, test: pd.DataFrame, results: dict, cfg: dict
+) -> None:
     """Save the model, the test-period predictions and the run report."""
     paths, columns = (cfg["paths"], cfg["columns"])
     model_path = paths["model"].parent / "candidates" / paths["model"].name

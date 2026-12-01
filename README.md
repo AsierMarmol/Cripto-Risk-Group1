@@ -1,63 +1,80 @@
 # Crypto Volatility Early-Warning System
 
-> The fund should operationalize volatility prediction with reproducible pipelines, automated tests and monitoring to support timely risk assessments beyond reactive alerts.
+> Test whether a reproducible volatility score helps analysts assess risk faster while meeting the same quality standard.
 
 ## 1. Business case
 
 ### Context
 
-**Client:** Hypothetical cryptocurrency fund, Market Risk Management. **Assumed maturity:** data/tools/people medium; MLOps processes low, assuming public data and analytical skills but no established model-release process. Client operational owner: **TBD**. Asier coordinates the student-team handoff.
+At the hypothetical crypto fund, the **Head of Market Risk** would fund the pilot and decide on day 10 whether to continue. A Senior Risk Analyst leads two analysts, an independent Risk Manager grades their work, ML support freezes scores, and Asier records the decision. Assume existing tools and limited model-release experience.
 
 ### Problem and baseline
 
-**Assumed current process:** price/volume alerts followed by manual investigation. Analysts need to prioritize conditions warranting attention. **Business KPI:** median seconds to complete a usable risk assessment; baseline **unmeasured**. Proposed pilot: compare current and score-assisted workflows on the same 15–20 historical scenarios, recording elapsed seconds and assessment quality against a pre-agreed checklist. Student results would not establish fund performance.
+Analysts investigate price and volume alerts manually. Assessment time is unmeasured. **Days 1–3:** agree the checklist and critical errors, time four manual practice cases, then introduce the score. **Days 4–7:** replay 20 preselected post-training scenarios across the three assets. For each, one analyst works manually and the other sees the frozen score. Each completes 10 cases per workflow and sees each case once. Balance difficulty and workflow order. Use identical decision-time evidence, exposure briefs and templates. Hide future outcomes.
 
 ### Goal and success metrics
 
 | Type | Metric (exact name) | Baseline | Target or threshold |
 | --- | --- | --- | --- |
-| Business | Median assessment time (seconds) | **To be measured** | Faster assessment without reduced quality; numerical target/deadline **TBD** |
-| ML | `average_precision` (equal-weight mean across BTC, ETH, SOL) | **0.408660**, April–June 2026 validation; past-60-candle realized-volatility benchmark | Pre-agreed **≥ 1.20 × benchmark**; measured threshold **0.490392** |
-| Operational | API latency, freshness, cost per prediction | **Unmeasured; no deployed service** | Limits to be agreed for later serving |
+| Business | Median assessment time in seconds, from opening to submission, including score wait and corrections | Median of 20 formal manual assessments; practice cases excluded | By business day 10, assisted median at most 85% of manual median |
+| Quality | Mean checklist score and share of usable assessments | Same reviewer and checklist for both workflows | Both measures at least as high as manual; zero critical assisted errors |
+| ML | `average_precision`, equal-weight mean across BTC, ETH and SOL | Past-60-candle realized volatility on the same validation rows: 0.408660 | At least 1.20 × benchmark (0.490392); measured model 0.514824 (+25.98%) |
+| Operational | Live latency, freshness and cost per prediction | Local replay only | Set limits before serving |
 
-Model AP **0.514824** passes the fixed 20% gate, with **25.98% relative improvement**. AP measures event ranking, not accuracy or financial return. Better ranking may help prioritize review; faster assessments or lower losses are **not demonstrated**. Failure blocks promotion; passing still requires model review and fresh evidence.
+Award one point each for facts and timestamps, interpretation, exposure implications, uncertainty and justified action. A usable assessment scores at least 4/5 with no critical error. Mask workflow labels during review where possible. Retain all failures and rework, exclude scheduled breaks and reviewer queues from timing, and report results by analyst.
 
 ### Solution
 
-Risk analysts receive an **uncalibrated score** for BTCUSDT, ETHUSDT or SOLUSDT: **60 completed one-minute candles → unusual volatility in the next 15 minutes**. They retain responsibility for investigation, hedging or position decisions. No automated trades, directional forecasts or approved alert probabilities are provided.
-
-Current scope: verified **local batch pipeline and historical replay**. Invalid input is rejected; conventional monitoring/manual assessment remains the fallback. API/poller, CI/CD and Docker are later work. Source release is separate from live-model approval.
+For BTCUSDT, ETHUSDT or SOLUSDT, a versioned model uses 60 completed one-minute candles to score unusual volatility over the next 15 minutes. During historical replay, analysts see an uncalibrated score, retain decision authority and can use manual review.
 
 ### Data
 
-**Provider/source:** public [Binance Spot one-minute archives](https://data.binance.vision/). One row = one asset-minute; **54 monthly CSVs**, **2,367,360 valid candles**, April 2025–September 2026. Originals remain unchanged outside Git. Observations are one-minute; future REST acquisition/retraining schedules remain unimplemented. No personal data is expected. Local hashes identify copies, not publisher authenticity or licensing rights.
-
-**Label:** future 15-minute realized volatility strictly exceeds the asset's eligible-training 90th percentile. Inputs are past-only, with chronological splitting and boundary-label purging. The historical final period has prior exposure and is **not an untouched holdout**. Data Engineering owns acquisition/validation; ML Engineering owns features/labels. Module owners and timing are in `TEAM_BRIEF.md`.
+Public Binance Spot archives supply 54 monthly CSVs with 2,367,360 asset-minute candles from April 2025 through September 2026. A positive label requires future volatility above that asset’s training-only 90th percentile. Evaluation is chronological and purges labels crossing split boundaries. The historical final period has prior analytical exposure. Module owners are listed in `TEAM_BRIEF.md`. [Binance archives](https://data.binance.vision/)
 
 ### Value, cost and risks
 
-**Delivered value:** repeatable processing, tested input rejection and traceable artifacts. Faster, more consistent assessment remains a hypothesis. Resources: student time, existing computers and open-source tools; no paid hosting planned. Hours, duration and actual costs: **TBD**. Other assets/teams require fresh validation; no uptime or loss-reduction guarantee is made.
+**Proposed budget:** 36 staff hours valued at €1,980 across five roles: coordination 6 h × €30, ML support 10 h × €60, analysts combined 12 h × €50, independent review 6 h × €70, and sponsor 2 h × €90. A 20% reserve adds 7.2 h (€396). Existing equipment gives expected extra cash spending of €0, capped at €100. Total allowance €2,476; rounded ceiling **€2,500**. Rates are illustrative and student time has a notional value.
+
+At 200 assessments/month, an assumed **mean** saving of 1.5 minutes frees 5 analyst hours (€250). After one support hour (€60), net capacity value is €190/month: **13.2 months** to recover the ceiling. A 12-month payback needs at least 215 assessments/month under these assumptions. Measure mean time saved, workload and support effort before deciding. These are estimates of staff capacity.
 
 | Risk | Mitigation |
 | --- | --- |
-| Bad/missing candles | Validate UTC, schema, values, gaps and duplicates; reject affected windows |
-| Leakage/weak predictions | Train-only learning, chronological purging and fixed validation gate |
-| Drift/misleading scores | Candidate/uncalibrated labels; future validation; monitoring/retraining controls deferred |
-| Feed/artifact/release failure | Reject invalid input; manual fallback; preserve accepted artifacts; reviewed releases and trusted model files |
+| Bad or stale inputs, misleading scores | Validate candle windows, reject invalid inputs and retain manual review. |
+| Recall bias or hindsight | Freeze model and scenarios before sessions, vary order and conceal outcomes. |
+| Critical error or weaker assessment quality | Stop the trial and retain manual assessment. |
 
 ### Open gaps
 
-- **Measure:** business baseline/improvement, assessment quality, calibration, independent future performance and costs.
-- **Agree:** pilot target/deadline, client owner, alert policy, service limits, retraining and rollback.
-- **Complete:** reviewed source release. Asier coordinates follow-ups; business outcomes and later services are not claimed complete.
+Confirm participants, rates, case selection and the start date before timing. On **days 8–10**, grade the 40 assessments and review actual effort and costs. Fund a larger trial only if timing, quality, the ML gate and the owner’s economic case all pass. For safe but inconclusive results, revise and retest on fresh cases. Stop if the workflow is unreliable or the economics are untenable. A student rehearsal supplies practice only. Live deployment requires calibration review and independent future evidence.
 
 ## 2. Setup and local execution
 
-**Integration status:** Main/notebooks, input-validation corrections and grading improvements are merged into `dev`
-through PRs #10–#13. Selin approved PR #13 at commit `d21d8ea`; merged `dev` commit `d1ae374` was rechecked with
-150 passing tests, the full-data pipeline and saved-model inference.
-Only the reviewed source-release step `dev` → `main` remains; code review does not approve a candidate model for live use.
-The source-code release covers the first deliverable; it does not approve a model for live use or implement later stages.
+**First deliverable:** PR #15 merged the source release from `dev` into `main` at `b3f4a2c`.
+Tag `v1.0.0` points to the subsequent merge of PR #17 at `13179be`. The model's status is `candidate_pending_review`.
+
+### Repository structure
+
+```text
+.
+|-- .github/                 Pull request template
+|-- src/                     Batch pipeline (main.py), model training and inference
+|-- tests/                   Unit and integration tests with synthetic fixtures
+|-- notebooks/               Standalone ML reference and modular pipeline walkthrough
+|-- data/
+|   |-- raw/                 Original one-minute Binance candles, grouped by asset
+|   |-- processed/           Cleaned data generated by the pipeline
+|   `-- inference/           Input requirements and examples for scoring candles
+|-- docs/figures/            Model diagnostic figures
+|-- models/                  Saved model bundles, including failed candidates
+|-- reports/                 Generated metrics and diagnostic predictions
+|-- logs/                    Reserved for persistent logging in a later phase
+|-- environment.yml          Conda environment
+|-- requirements-verified.txt  Pinned Python packages used by the environment
+|-- pytest.ini               Test discovery and runner settings
+`-- TEAM_BRIEF.md            Module owners, reviewers and agreed interfaces
+```
+
+### Run locally
 
 Runtime settings belong in `SETTINGS` at the top of `src/main.py`. `config.yaml` remains
 the original repository placeholder for the later course stage. No active CI, API, polling or deployment is included.
@@ -162,7 +179,7 @@ Full run details are generated in `reports/metrics.json`; data and model outputs
 Selin's recorded macOS scores differ slightly from the verified Windows scores while both pass the gate.
 The exact cause was not isolated; do not require cross-platform bit-for-bit model scores. See `notebooks/README.md`.
 The course LICENSE placeholder is unchanged; no open-source license or new reuse permissions are claimed.
-Business benefit, calibration, client ownership, service limits and licensing decisions remain explicit open items.
+Business benefit, client participation, calibration, service limits and licensing decisions remain open.
 They do not represent implemented later-stage functionality.
 
 ### Grading-tool verification — 10 November 2026
@@ -188,8 +205,11 @@ work, as confirmed for the current scope. No deferred infrastructure or model op
 
 ## 3. Team integration
 
-All five members work from the approved `TEAM_BRIEF.md` and the teacher's kickoff guidance.
-Each owner submits only their assigned milestone and relevant folder documentation.
+Asier owns all corrections arising from the first-deliverable feedback. Gabriel is preparing the proposed split of next-phase work between Asier and Gabriel. They will record the agreed module owners and reviewers in `TEAM_BRIEF.md` before implementation.
+
+### First-deliverable assignments
+
+The table records the five original assignments. The team brief also records who contributed the validation commits and who opened the integration PR.
 
 | Member | Responsibilities | Working branch |
 | --- | --- | --- |
@@ -201,12 +221,13 @@ Each owner submits only their assigned milestone and relevant folder documentati
 
 Integration order: business README → shared setup → utils → loading/cleaning → validation →
 targets/features → model modules → main pipeline → notebooks → release.
-Gabriel reviews the initial README and setup; other designated reviewers are listed in `TEAM_BRIEF.md`.
-Verify prerequisite merges before submitting the next milestone. Independent preparation may proceed while waiting.
+Gabriel reviewed the initial README and setup. The original reviewer assignments are listed in `TEAM_BRIEF.md`.
 
-Changes reach `dev` through reviewed pull requests. Before each milestone, safely synchronize the member branch
-with `dev`, preserve existing work, and check that the PR contains only that milestone. Reusing member branches
-is an explicit exception to the teacher's branch-per-module cleanup workflow.
+The first-deliverable team reused member branches across milestones.
+
+### Submitting changes
+
+Each owner opens a focused PR into `dev` and requests a teammate's review. Verify prerequisite merges before submitting dependent work.
 
 Human reviewers approve and merge; do not bypass checks or commit directly to `dev` or `main`.
 After all required modules and notebooks are integrated, verify the complete tests, lint, pipeline,
