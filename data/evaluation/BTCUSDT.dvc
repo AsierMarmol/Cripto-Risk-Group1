@@ -1,0 +1,6 @@
+outs:
+- md5: 6fb048ad5e3076450c66fd1736e4fdf6.dir
+  size: 13766969
+  nfiles: 32
+  hash: md5
+  path: BTCUSDT
