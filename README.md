@@ -101,17 +101,19 @@ Gabriel owns lint, training, tests and image-build CI. Asier owns release-trigge
 
 ## Releases and rollback
 
-These checkpoints adapt the course walkthrough to the crypto pipeline. Add the run links, artifact versions, image tags and live service URL as each step is verified. [Course reference](https://github.com/2026-IE-MLOps-Course/3-mlops-CICD)
+Follow the [final delivery checklist](docs/DELIVERY_CHECKLIST.md) for graded criteria, milestone owners, outstanding gaps and verification evidence. These checkpoints adapt the course walkthrough to the crypto pipeline. Add the run links, artifact versions, image tags and live service URL as each step is verified. [Course reference](https://github.com/2026-IE-MLOps-Course/3-mlops-CICD)
 
 1. **Release the baseline.** Once CI passes on `main`, publish a release from the reviewed commit. Use these checks when implementing and testing CD:
    - **Tag.** Resolve the release tag to its full commit SHA. Check it is an ancestor of `origin/main` before publishing. Exercise the guard with a tag on a feature-only commit and confirm publication is blocked.
    - **Image.** Resolve `prod` once with the release downloader, verify the artifact checksum, and keep the returned `MODEL_VERSION`. Embed that model and the tag's commit SHA in the image. Start the image locally and run the smoke test against `/health` and a valid 60-candle `/predict` request. Publish this same tested image to GHCR only if the commit, model version and prediction checks pass.
    - **Live service.** Deploy the published image tag to Render. Compare the live `/health` fields `git_commit` and `model_version` with the release SHA and the concrete version captured during the build. Smoke-test `/predict` again and record the deployment run, image tag and observed values.
-2. **Compare the candidate.** Make one documented configuration change. Use the same data, chronological splits, training-only label thresholds and 1.20× benchmark rule. Record both W&B run links, per-asset and mean validation AP, and the selection reason. If the evidence supports promotion, assign `prod` to the selected version and release it through the reviewed workflow. Otherwise keep serving the baseline and continue to prediction tracing.
+2. **Compare the candidate.** Make one documented configuration change. Use the same data, chronological splits, training-only label thresholds and 1.20× benchmark rule. Record both W&B run links, per-asset and mean validation AP, and the selection reason. If the evidence supports promotion, assign `prod` to the selected version and release it through the reviewed workflow. If the baseline remains selected, document that decision. Rehearse recovery once two tested application images exist, even if they contain the same model.
 3. **Verify recovery when two approved images exist.** Move `prod` to the baseline artifact and redeploy its existing image tag. Then move `prod` back to the selected artifact and redeploy its image tag. At each step, record the reason, date, Actions run, observed commit and model version from live `/health`, and the result of a sample prediction. Changing the alias alone leaves the running image in place.
 4. **Trace live predictions.** Submit valid 60-candle windows to `/predict` until the monitoring buffer has received at least 20 prediction records. Capture the `x-correlation-id` response header. For a sampled request, match its ID to the model version in the W&B `inference_logs` table and to the HTTP status and latency in Render logs. If records are missing, document the gap. Link the verified trace, recovery record and team video here.
 
 ## Model card
+
+The planned [out-of-time Binance test](docs/DELIVERY_CHECKLIST.md#additional-binance-data-for-out-of-time-testing) extends coverage from October 2026 through the recorded 1 December cutoff. The table below reports the original evaluation periods.
 
 Histogram Gradient Boosting uses BTC, ETH and SOL data. The training period is April 2025 through March 2026, validation is April through June 2026, and the historical final period is July through September 2026. Recorded Windows results follow.
 
