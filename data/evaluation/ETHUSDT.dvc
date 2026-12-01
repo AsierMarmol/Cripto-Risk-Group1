@@ -1,0 +1,6 @@
+outs:
+- md5: 022da6c9ac474402b3adaae39ae3ac69.dir
+  size: 13522994
+  nfiles: 32
+  hash: md5
+  path: ETHUSDT
