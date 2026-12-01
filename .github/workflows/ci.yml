@@ -1,0 +1,160 @@
+# Automatic quality gate: lint, real-data pipeline with its gate, tests, image build and smoke test.
+# Runs on every pull request to dev or main and on every push to main; deploy.yml reuses it.
+# The model built here is evidence only: it is never published or deployed.
+name: CI - Quality Gate
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to check (deploy.yml passes the release tag)
+        type: string
+        required: false
+        default: ""
+    secrets:
+      DAGSHUB_TOKEN:
+        description: Token for dvc pull
+        required: true
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run
+concurrency:
+  group: ci-${{ github.workflow }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Run flake8
+        run: |
+          pip install flake8==7.5.0
+          flake8
+
+  test-and-build:
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      WANDB_MODE: disabled
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Cache conda packages
+        uses: actions/cache@v5
+        with:
+          path: ~/conda_pkgs_dir
+          key: conda-${{ runner.os }}-${{ hashFiles('conda-lock.yml') }}
+
+      - name: Set up Miniforge
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: 25.9.1-0
+          auto-activate-base: true
+          activate-environment: ""
+          conda-remove-defaults: "true"
+          pkgs-dirs: ~/conda_pkgs_dir
+
+      - name: Install the exact environment from conda-lock.yml
+        run: |
+          conda create -n lock-tool -c conda-forge --override-channels -y conda-lock=4.1.0
+          conda run -n lock-tool conda-lock install --name crypto conda-lock.yml
+
+      # Pull requests from forks receive no secrets: work on branches of this repository
+      - name: Pull the data version recorded in Git
+        env:
+          DAGSHUB_USER: ${{ vars.DAGSHUB_USER }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          conda activate crypto
+          dvc remote modify dagshub --local auth basic
+          dvc remote modify dagshub --local user "$DAGSHUB_USER"
+          dvc remote modify dagshub --local password "$DAGSHUB_TOKEN"
+          dvc pull
+
+      - name: Run the pipeline and its quality gate
+        run: |
+          conda activate crypto
+          dvc repro
+
+      - name: Write the gate result to the run summary
+        if: always()
+        run: |
+          {
+            echo "### Quality gate"
+            echo '```text'
+            grep "Quality gate" logs/pipeline.log || echo "No gate result: the pipeline stopped earlier"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the tests with branch coverage
+        run: |
+          conda activate crypto
+          pytest --cov=src --cov-branch --cov-report=term-missing --cov-report=xml \
+            --cov-report=json --cov-fail-under=90 --junitxml=test-results.xml
+
+      # --cov-fail-under mixes lines and branches, so check branches and skipped tests on their own
+      - name: Require 90 percent of branches and no skipped tests
+        run: |
+          set -o pipefail
+          conda activate crypto
+          python - <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json
+          import sys
+          import xml.etree.ElementTree as ET
+
+          totals = json.load(open("coverage.json"))["totals"]
+          percent = 100 * totals["covered_branches"] / totals["num_branches"]
+          suites = list(ET.parse("test-results.xml").getroot().iter("testsuite"))
+          tests = sum(int(suite.get("tests")) for suite in suites)
+          skipped = sum(int(suite.get("skipped")) for suite in suites)
+          print(f"Branch coverage {percent:.2f} percent, {tests} tests, {skipped} skipped")
+          sys.exit(percent < 90 or skipped > 0 or tests == 0)
+          EOF
+
+      - name: Keep the evidence, pass or fail
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-evidence-${{ github.sha }}
+          path: |
+            logs/pipeline.log
+            reports/metrics.json
+            coverage.xml
+            dvc.lock
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Build the serving image
+        run: |
+          docker build --build-arg MODEL_VERSION=ci-build-check \
+            --build-arg GIT_COMMIT="$(git rev-parse HEAD)" -t crypto-api:ci .
+
+      - name: Smoke-test the container
+        run: |
+          docker run -d --name crypto-api -p 8000:8000 crypto-api:ci
+          python scripts/smoke_test.py --url http://127.0.0.1:8000 --timeout 120 \
+            --expect-commit "$(git rev-parse HEAD)" --expect-model-version ci-build-check
+
+      - name: Show the container log on failure
+        if: failure()
+        run: docker logs crypto-api || true

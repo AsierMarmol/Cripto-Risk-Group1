@@ -16,7 +16,7 @@ PREDICTION_COLUMN = "prediction"
 PROBABILITY_COLUMN = "probability"
 
 
-def _run_feature_inference(model, x_new: pd.DataFrame) -> pd.DataFrame:
+def _run_feature_inference(model: object, x_new: pd.DataFrame) -> pd.DataFrame:
     """Predict the class and the high-volatility probability for each new row.
 
     Args:

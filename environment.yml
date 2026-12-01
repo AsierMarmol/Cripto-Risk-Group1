@@ -1,10 +1,41 @@
-# Team environment: Python3.12, plus the packages used by verified checks.
+# environment.yml: the short, human-readable list of packages for this project
+# Laptops:        conda env create -f environment.yml   (later: conda env update -f environment.yml --prune)
+# CI and Docker:  conda-lock.yml, the exact Linux versions generated from this file with
+#                 conda-lock -p linux-64 -f environment.yml
+# After ANY change here, regenerate conda-lock.yml and commit both files together
+# python, pandas, numpy, scikit-learn and joblib are pinned exactly: they shape the saved model file,
+# so a model trained on a laptop loads in the Linux image without version warnings
 name: crypto-volatility-mlops
 channels:
   - conda-forge
   - nodefaults
 dependencies:
-  - python=3.12
+  - python=3.12.16
+  # Data and modelling (exact pins, see above)
+  - pandas=3.1.1
+  - numpy=2.5.4
+  - scikit-learn=1.9.1
+  - joblib=1.6.0
+  # Configuration and secrets (config.yaml, .env)
+  - pyyaml
+  - python-dotenv
+  # Experiment tracking and model registry
+  - wandb
+  # Serving (FastAPI app; httpx is used by FastAPI's TestClient in the tests)
+  - fastapi
+  - uvicorn
+  - pydantic>=2
+  - httpx
+  # Data and pipeline versioning (dvc.yaml, dvc.lock, DagsHub remote)
+  - dvc
+  # Notebooks (exploration only)
+  - jupyter
+  - ipykernel
+  - matplotlib
+  # Quality: tests, coverage, style
+  - pytest
+  - pytest-cov
+  - flake8
+  # Locking tool for conda-lock.yml
+  - conda-lock
   - pip
-  - pip:
-      - -r requirements-verified.txt

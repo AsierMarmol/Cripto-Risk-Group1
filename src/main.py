@@ -1,11 +1,11 @@
 """Orchestrate the fixed crypto-volatility research pipeline.
-Inputs: project-relative SETTINGS and an optional ML_RAW_DIR override.
+Inputs: config.yaml and an optional ML_RAW_DIR override.
 Outputs: clean candles, diagnostic scores, metrics and a reproducible candidate bundle.
 Used by: python -m src.main and the modular notebook.
 Why: keep chronological boundaries, training-only learning and artifact handoffs explicit.
 """
 
-import copy
+import argparse
 import hashlib
 import importlib.metadata
 import json
@@ -16,134 +16,18 @@ import platform
 from pathlib import Path
 
 import pandas as pd
+from dotenv import load_dotenv
+from sklearn.pipeline import Pipeline
 
 from src import clean_data, evaluate, features, infer, load_data
 from src import target as target_module
-from src import train, utils, validate
+from src import tracking, train, utils, validate
+from src.config import load_config
+from src.logger import configure_logging
 
 logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SETTINGS = {
-    "paths": {
-        "raw_dir": "data/raw",
-        "clean_data": "data/processed/clean.csv",
-        "model": "models/model.joblib",
-        "predictions": "reports/predictions.csv",
-        "metrics": "reports/metrics.json",
-    },
-    "problem": {"problem_type": "classification"},
-    "columns": {
-        "symbol_col": "symbol",
-        "time_col": "open_time",
-        "open_col": "open",
-        "high_col": "high",
-        "low_col": "low",
-        "close_col": "close",
-        "volume_col": "volume",
-        "quote_volume_col": "quote_volume",
-        "trades_col": "trade_count",
-        "future_volatility_col": "future_rv",
-        "target_col": "high_volatility",
-    },
-    "data": {
-        "file_pattern": "**/*-1m-*.csv",
-        "symbol_regex": "^([A-Z0-9]+)-1m-",
-        "raw_columns": [
-            "open_time",
-            "open",
-            "high",
-            "low",
-            "close",
-            "volume",
-            "close_time",
-            "quote_volume",
-            "trade_count",
-            "taker_buy_base_volume",
-            "taker_buy_quote_volume",
-            "ignore",
-        ],
-    },
-    "rules": {
-        "frequency": "1min",
-        "close_time_column": "close_time",
-        "microseconds_above": 100000000000000.0,
-        "value_columns": [
-            "open",
-            "high",
-            "low",
-            "close",
-            "volume",
-            "quote_volume",
-            "trade_count",
-        ],
-        "positive_columns": ["open", "high", "low", "close"],
-        "non_negative_columns": ["volume", "quote_volume", "trade_count"],
-        "allowed_symbols": ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
-        "target_values": [0, 1],
-    },
-    "features": {
-        "parameters": {
-            "return_windows": (1, 5, 15, 30),
-            "rv_windows": (5, 15, 30),
-            "activity_short": 5,
-        },
-        "windows": {"short": 15, "long": 60},
-        "numeric": [
-            "return_1",
-            "return_5",
-            "return_15",
-            "return_30",
-            "rv_5",
-            "rv_15",
-            "rv_30",
-            "rv_60c_59r",
-            "range_mean_60",
-            "volume_ratio_5_60",
-            "trades_ratio_5_60",
-            "hour_sin",
-            "hour_cos",
-            "weekday_sin",
-            "weekday_cos",
-        ],
-        "categorical": ["symbol"],
-    },
-    "target": {"horizon": 15, "quantile": 0.9},
-    "split": {
-        "train_end": "2026-03-31 23:59:00",
-        "validation_end": "2026-06-30 23:59:00",
-    },
-    "training": {
-        "model_type": "hist_gradient_boosting",
-        "random_state": 42,
-        "params": {
-            "max_iter": 100,
-            "max_leaf_nodes": 31,
-            "learning_rate": 0.1,
-            "min_samples_leaf": 100,
-            "early_stopping": False,
-        },
-    },
-    "quality_gate": {
-        "metric": "average_precision",
-        "direction": "higher_is_better",
-        "split": "validation",
-        "benchmark_column": "rv_60c_59r",
-        "min_ratio_vs_benchmark": 1.2,
-    },
-    "logging": {"level": "INFO"},
-    "feature_definitions": {
-        "returns": "log(C[t]/C[t-k]), k=1/5/15/30",
-        "rv": "sqrt(sum of last k squared log returns), k=5/15/30; benchmark 59 internal returns",
-        "range": "mean((high-low)/close) over 60 candles",
-        "activity": "5-candle mean / 60-candle mean, volume/trades",
-        "calendar": "cyclical UTC decision hour and weekday",
-    },
-    "scope": {
-        "start": "2025-04-01",
-        "end_exclusive": "2026-10-01",
-        "expected_months": 18,
-    },
-}
+DEFAULT_CONFIG = PROJECT_ROOT / "config.yaml"
 
 
 def _split_step(times: pd.Series, horizon: int, frequency: str) -> pd.Timedelta:
@@ -185,11 +69,11 @@ def split_by_time(
     step = _split_step(times, horizon, frequency)
     train_stop = _utc_boundary(split["train_end"])
     validation_stop = _utc_boundary(split["validation_end"])
-    # SETTINGS dates name the final decision minute; the next period starts one minute later.
+    # Split dates name the final decision minute; the next period starts one minute later.
     train_stop, validation_stop = train_stop + step, validation_stop + step
     if not train_stop < validation_stop:
         raise ValueError(
-            "Training boundary must precede validation boundary in SETTINGS['split']"
+            "Training boundary must precede validation boundary in the configured split"
         )
     decision = times + step
     outcome_available = decision + int(horizon) * step
@@ -205,7 +89,7 @@ def split_by_time(
     empty = [name for name, part in parts.items() if part.empty]
     if empty:
         raise ValueError(
-            f"Empty split(s) {empty}: check SETTINGS['split'] and the available dates"
+            f"Empty split(s) {empty}: check the configured split and the available dates"
         )
     removed = len(table) - sum(len(part) for part in parts.values())
     logger.info(
@@ -291,8 +175,8 @@ def _input_columns(cfg: dict) -> list[str]:
     return names
 
 
-def _prepare_table(cfg: dict) -> pd.DataFrame:
-    """Load, clean, validate and save candles; add the label basis and look-back features."""
+def _prepare_table(cfg: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Load, clean, validate candles; add the label basis and look-back features."""
     columns, rules = (cfg["columns"], cfg["rules"])
     scope = cfg.get("scope")
     if scope:
@@ -325,12 +209,11 @@ def _prepare_table(cfg: dict) -> pd.DataFrame:
             & times.lt(pd.Timestamp(scope["end_exclusive"], tz="UTC"))
         ).all():
             raise ValueError("Candle outside approved date scope")
-    utils.save_csv(candles, cfg["paths"]["clean_data"])
-    candles = target_module.add_future_volatility(
+    labelled = target_module.add_future_volatility(
         candles, columns, cfg["target"]["horizon"], rules["frequency"]
     )
-    return features.add_lookback_features(
-        candles,
+    return candles, features.add_lookback_features(
+        labelled,
         columns,
         cfg["features"]["windows"],
         rules["frequency"],
@@ -412,6 +295,8 @@ def _train_and_evaluate(splits: dict, cfg: dict) -> tuple:
                 results[f"benchmark_{gate_settings['split']}"],
                 gate_settings,
             )
+            if not results["quality_gate"]["passed"]:
+                break
             utils.write_json(
                 {
                     "training": cfg["training"],
@@ -435,32 +320,24 @@ def _train_and_evaluate(splits: dict, cfg: dict) -> tuple:
         results[f"benchmark_{name}"] = evaluate.evaluate_scores(
             part[target], part[gate_settings["benchmark_column"]], part[group]
         )
-    results["quality_gate"] = check_quality_gate(
-        results[gate_settings["split"]],
-        results[f"benchmark_{gate_settings['split']}"],
-        gate_settings,
-    )
     return (model, results)
 
 
-def _write_outputs(model, test: pd.DataFrame, results: dict, cfg: dict) -> None:
+def _write_outputs(
+    model: Pipeline, test: pd.DataFrame, results: dict, cfg: dict
+) -> None:
     """Save the model, the test-period predictions and the run report."""
     paths, columns = (cfg["paths"], cfg["columns"])
-    model_path = paths["model"].parent / "candidates" / paths["model"].name
-    if not results["quality_gate"]["passed"]:
-        model_path = paths["model"].parent / "failed_candidates" / paths["model"].name
+    model_path = paths["model"]
+    portable_settings = results["evidence"]["settings"]
     metadata = {
-        "approval_status": (
-            "candidate_pending_review"
-            if results["quality_gate"]["passed"]
-            else "failed_quality_gate"
-        ),
+        "approval_status": "gate_passed",
         "validation_gate_pass": results["quality_gate"]["passed"],
         "model_version": "research-candidate",
         "predictor_order": _input_columns(cfg),
         "feature_definitions": cfg["feature_definitions"],
         "label_cutoffs": results["volatility_cutoffs"],
-        "settings": cfg,
+        "settings": portable_settings,
         "calibration_status": "uncalibrated",
         "test_status": "prior analytical exposure; not independent confirmation",
     }
@@ -484,7 +361,8 @@ def _write_outputs(model, test: pd.DataFrame, results: dict, cfg: dict) -> None:
     )
     identifiers = test[[columns["symbol_col"], columns["time_col"]]]
     utils.save_csv(pd.concat([identifiers, predictions], axis=1), paths["predictions"])
-    utils.write_json(results, paths["metrics"])
+    # The saved filename resolves within the configured model directory on any host.
+    utils.write_json({**results, "artifact": model_path.name}, paths["metrics"])
 
 
 def _run_evidence(cfg: dict) -> dict:
@@ -500,9 +378,9 @@ def _run_evidence(cfg: dict) -> dict:
         },
         "source_hashes": {
             p.name: utils.file_sha256(p)
-            for p in Path(__file__).resolve().parent.glob("*.py")
+            for p in sorted(Path(__file__).resolve().parent.glob("*.py"))
         },
-        "settings": cfg,
+        "settings": {key: value for key, value in cfg.items() if key != "paths"},
         "data_manifest": {path.name: utils.file_sha256(path) for path in raw_files},
         "training": cfg["training"],
         "split": cfg["split"],
@@ -514,54 +392,68 @@ def run_pipeline(cfg: dict) -> dict:
     """Inputs: cfg.
     Outputs: Evaluation report and candidate artifacts; never automatic approval.
     Why: Run every step with already-loaded settings and return the run report."""
-    table = _prepare_table(cfg)
+    candles, table = _prepare_table(cfg)
     splits, cutoffs = _labelled_splits(table, cfg)
     model, results = _train_and_evaluate(splits, cfg)
     results["volatility_cutoffs"] = cutoffs
     results["rows"] = {name: len(part) for name, part in splits.items()}
     results["evidence"] = _run_evidence(cfg)
-    _write_outputs(model, splits["test"], results, cfg)
+    if results["quality_gate"]["passed"]:
+        utils.save_csv(candles, cfg["paths"]["clean_data"])
+        _write_outputs(model, splits["test"], results, cfg)
+    else:
+        results.update(artifact=None, approval_status="failed_quality_gate")
+        utils.write_json(results, cfg["paths"]["metrics"])
     return results
 
 
 def resolved_settings(
-    raw_dir: Path | None = None, output_root: Path | None = None
+    raw_dir: Path | None = None,
+    output_root: Path | None = None,
+    config_path: Path = DEFAULT_CONFIG,
 ) -> dict:
-    """Inputs: raw_dir, output_root.
-    Outputs: Copied SETTINGS with paths resolved against the project or requested output root.
-    Why: Keep one tested pipeline responsibility."""
-    cfg = copy.deepcopy(SETTINGS)
-    base = PROJECT_ROOT if output_root is None else Path(output_root).resolve()
-    cfg["paths"] = {k: (base / v).resolve() for k, v in cfg["paths"].items()}
+    """Load settings for the CLI or notebook and apply optional local path overrides."""
+    cfg = load_config(config_path)
+    if output_root is not None:
+        base = Path(config_path).resolve().parent
+        for key, path in cfg["paths"].items():
+            if path.is_relative_to(base):
+                cfg["paths"][key] = Path(output_root).resolve() / path.relative_to(base)
     if raw_dir is not None:
         cfg["paths"]["raw_dir"] = Path(raw_dir).resolve()
     return cfg
 
 
-def main() -> None:
-    """Inputs: SETTINGS.
-    Outputs: None; executes the fixed pipeline and logs its validation gate outcome.
-    Why: Keep one tested pipeline responsibility."""
-    logging.basicConfig(
-        level=SETTINGS["logging"]["level"], format="%(levelname)s %(name)s: %(message)s"
+def main(argv: list[str] | None = None) -> int:
+    """Run the configured pipeline and return its quality-gate exit status."""
+    parser = argparse.ArgumentParser(
+        description="Train and evaluate the crypto volatility model"
     )
-    report = run_pipeline(
-        resolved_settings(
-            raw_dir=(
-                Path(os.environ["ML_RAW_DIR"]) if os.environ.get("ML_RAW_DIR") else None
-            )
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    args = parser.parse_args(argv)
+    load_dotenv(PROJECT_ROOT / ".env", override=False, encoding="utf-8-sig")
+    run = None
+    exit_code = 1
+    try:
+        cfg = resolved_settings(
+            raw_dir=os.environ.get("ML_RAW_DIR"), config_path=args.config
         )
-    )
+        configure_logging(cfg["logging"]["level"], cfg["paths"]["log_file"])
+        run = tracking.start_run(cfg)
+        report = run_pipeline(cfg)
+        tracking.log_outcome(run, report, cfg)
+        exit_code = 0 if report["quality_gate"]["passed"] else 1
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        logger.error("Pipeline failed: %s", exc)
+        return 1
+    finally:
+        if run is not None:
+            run.finish(exit_code=exit_code)
+    if exit_code:
+        logger.warning("Quality gate NOT met: no model saved")
+        return 1
     logger.info("Candidate artifact: %s", report["artifact"])
-    logger.info(
-        "Metrics: %s; predictions: %s",
-        SETTINGS["paths"]["metrics"],
-        SETTINGS["paths"]["predictions"],
-    )
-    logger.info(
-        "Pipeline finished; validation quality gate %s; candidate still requires review",
-        report["quality_gate"]["passed"],
-    )
+    return 0
 
 
 def split_data(
@@ -599,4 +491,4 @@ def split_data(
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

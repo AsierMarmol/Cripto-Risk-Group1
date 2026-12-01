@@ -1,0 +1,171 @@
+name: CD - Deploy to Render
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Previously published release tag to redeploy (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    uses: ./.github/workflows/release-guard.yml
+    with:
+      tag: ${{ github.event.release.tag_name || inputs.tag }}
+
+  ci:
+    if: github.event_name == 'release'
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.guard.outputs.commit }}
+    secrets:
+      DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+
+  publish-image:
+    needs: [guard, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest_ref: ${{ steps.push.outputs.digest_ref }}
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      COMMIT: ${{ needs.guard.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.guard.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install release downloader dependencies from the Linux lock
+        run: |
+          python -m pip install PyYAML==6.0.3
+          python - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+          import yaml
+
+          packages = yaml.safe_load(Path("conda-lock.yml").read_text())["package"]
+          version, = [p["version"] for p in packages if p["name"] == "wandb" and p["platform"] == "linux-64"]
+          subprocess.run([sys.executable, "-m", "pip", "install", f"wandb=={version}"], check=True)
+          PY
+
+      - name: Download and verify the selected model
+        id: model
+        env:
+          WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
+          WANDB_ENTITY: ${{ vars.WANDB_ENTITY }}
+        run: python scripts/fetch_prod_model.py --alias prod
+
+      - name: Build and smoke-test the release image
+        env:
+          MODEL_VERSION: ${{ steps.model.outputs.MODEL_VERSION }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${TAG#v}"
+          docker build --build-arg MODEL_VERSION="$MODEL_VERSION" --build-arg GIT_COMMIT="$COMMIT" -t "$image" .
+          docker run -d --name release-api -p 127.0.0.1:8000:8000 "$image"
+          python scripts/smoke_test.py --url http://127.0.0.1:8000 --timeout 120 \
+            --expect-commit "$COMMIT" --expect-model-version "$MODEL_VERSION"
+
+      - name: Publish the tested image to GHCR
+        id: push
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version=${TAG#v}
+          image="$registry:$version"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # Never replace a released version with a new resolution of the prod alias.
+          if manifest=$(docker manifest inspect "$image" 2>&1); then
+            echo "::error::This version already exists. Use manual deployment to reuse its image."
+            exit 1
+          elif ! grep -Eiq 'manifest unknown|no such manifest|name unknown' <<< "$manifest"; then
+            echo "::error::Unable to verify whether this release image already exists"
+            exit 1
+          fi
+          for alias in "${version%.*}" "sha-${COMMIT:0:7}" latest; do
+            docker tag "$image" "$registry:$alias"
+            docker push "$registry:$alias"
+          done
+          docker push "$image"
+          digest_ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$image")
+          echo "digest_ref=$digest_ref" >> "$GITHUB_OUTPUT"
+          echo "Published $image at $digest_ref" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: [guard, publish-image]
+    if: >-
+      ${{ !cancelled() && needs.guard.result == 'success' &&
+          (needs.publish-image.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.guard.outputs.commit }}
+          persist-credentials: false
+
+      - name: Check Render settings
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+        run: |
+          : "${HOOK:?Missing RENDER_DEPLOY_HOOK_URL repository secret}"
+          if [[ "$SERVICE_URL" != https://* ]]; then
+            echo "::error::Set RENDER_SERVICE_URL to the HTTPS URL of the Render service"
+            exit 1
+          fi
+
+      - name: Verify the image and resolve its immutable digest
+        id: target
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          PUBLISHED_IMAGE: ${{ needs.publish-image.outputs.digest_ref }}
+          COMMIT: ${{ needs.guard.outputs.commit }}
+        run: |
+          image=${PUBLISHED_IMAGE:-ghcr.io/${GITHUB_REPOSITORY,,}:${TAG#v}}
+          docker pull "$image"
+          digest_ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$image")
+          revision=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+          model=$(docker inspect --format '{{index .Config.Labels "io.github.asiermarmol.model-version"}}' "$image")
+          if [[ "$revision" != "$COMMIT" || ! "$model" =~ ^[[:alnum:]_.-]+:v[0-9]+$ ]]; then
+            echo "::error::Image labels do not identify the release commit and a concrete model version"
+            exit 1
+          fi
+          echo "digest_ref=$digest_ref" >> "$GITHUB_OUTPUT"
+          echo "model=$model" >> "$GITHUB_OUTPUT"
+          echo "Deploying $digest_ref ($revision, $model)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Trigger Render for the verified image
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          IMAGE: ${{ steps.target.outputs.digest_ref }}
+        run: curl --fail --silent --show-error --output /dev/null --request POST --url-query "imgURL=$IMAGE" "$HOOK"
+
+      - name: Verify the live release and sample prediction
+        env:
+          SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+          COMMIT: ${{ needs.guard.outputs.commit }}
+          MODEL_VERSION: ${{ steps.target.outputs.model }}
+        run: |
+          python scripts/smoke_test.py --url "$SERVICE_URL" --timeout 1200 \
+            --expect-commit "$COMMIT" --expect-model-version "$MODEL_VERSION"

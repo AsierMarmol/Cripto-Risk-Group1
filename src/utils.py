@@ -56,7 +56,7 @@ def write_csv(df: pd.DataFrame, path: Path) -> Path:
     if not isinstance(df, pd.DataFrame):
         raise TypeError(f"write_csv expects a DataFrame, got {type(df).__name__}")
     path = ensure_parent_dir(path)
-    df.to_csv(path, index=False)
+    df.to_csv(path, index=False, lineterminator="\n")
     logger.info("Wrote %d rows to %s", len(df), path)
     return path
 
@@ -68,7 +68,9 @@ def write_json(data: dict, path: Path) -> Path:
     if not isinstance(data, dict):
         raise TypeError(f"write_json expects a dict, got {type(data).__name__}")
     path = ensure_parent_dir(path)
-    path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+    path.write_text(
+        json.dumps(data, indent=2, default=str), encoding="utf-8", newline="\n"
+    )
     logger.info("Wrote %s", path)
     return path
 

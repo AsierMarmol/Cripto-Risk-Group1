@@ -28,13 +28,15 @@ htmlcov/
 !.vscode/settings.json
 
 # Data: never in Git by default (it may hold personal or confidential information)
-data/**
-!data/
-!data/raw/
-!data/processed/
-!data/inference/
+data/**/*
+!data/**/
 !data/**/.gitkeep
 !data/**/README.md
+
+# DVC: Git keeps the small pointer files, DagsHub keeps the data
+# (the rules above end in /* because DVC skips every pointer when the folder itself is ignored)
+!data/**/*.dvc
+!data/**/.gitignore
 
 # Generated outputs (recreated by: python -m src.main)
 models/**
@@ -52,3 +54,6 @@ results/
 # Raw Binance downloads and their checksums
 *.zip
 *.CHECKSUM
+
+# Local W&B run files
+/wandb/

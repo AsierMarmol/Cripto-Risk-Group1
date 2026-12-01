@@ -6,7 +6,6 @@ in seconds. No real data, accounts or secrets are ever used by the tests.
 """
 
 import importlib
-import json
 import logging
 from pathlib import Path
 
@@ -14,6 +13,8 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
+
+from src.config import load_config
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RAW_COLUMNS = [
@@ -32,6 +33,14 @@ RAW_COLUMNS = [
 ]
 START = pd.Timestamp("2026-01-01 00:00:00", tz="UTC")
 MICROSECONDS_PER_MINUTE = 60_000_000
+
+
+@pytest.fixture(autouse=True)
+def isolate_training_environment(monkeypatch):
+    """Keep local training credentials and data paths outside synthetic test runs."""
+    monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
+    monkeypatch.setenv("WANDB_MODE", "disabled")
+    monkeypatch.delenv("ML_RAW_DIR", raising=False)
 
 
 def make_raw_candles(
@@ -105,10 +114,8 @@ def write_raw_dir(
 
 
 def write_test_config(folder: Path, raw_dir: Path) -> Path:
-    """Build disposable synthetic-test settings for a three-day sample; runtime SETTINGS remain in main.py."""
-    cfg = json.loads(
-        (PROJECT_ROOT / "tests/fixture_settings.json").read_text(encoding="utf-8")
-    )
+    """Build disposable synthetic-test settings for a three-day sample; scientific defaults come from config.yaml."""
+    cfg = yaml.safe_load((PROJECT_ROOT / "config.yaml").read_text(encoding="utf-8"))
     cfg["paths"] = {
         "raw_dir": str(raw_dir),
         "clean_data": str(folder / "data" / "processed" / "clean.csv"),
@@ -147,9 +154,7 @@ def fixture_config_path(tmp_path: Path, raw_dir: Path) -> Path:
 @pytest.fixture(name="cfg")
 def fixture_cfg(config_path: Path) -> dict:
     """Loaded settings for the synthetic data."""
-    cfg = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    cfg["paths"] = {k: Path(v) for k, v in cfg["paths"].items()}
-    return cfg
+    return load_config(config_path)
 
 
 @pytest.fixture(name="columns")

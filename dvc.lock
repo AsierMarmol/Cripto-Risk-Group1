@@ -1,0 +1,46 @@
+schema: '2.0'
+stages:
+  pipeline:
+    cmd: python -m src.main
+    deps:
+    - path: config.yaml
+      hash: md5
+      md5: f294a352164a89f8d24a1ba2a9742626
+      size: 3275
+    - path: data/raw/BTCUSDT
+      hash: md5
+      md5: b758bce3f16ece12c06e63f7002a55d9.dir
+      size: 123653780
+      nfiles: 18
+    - path: data/raw/ETHUSDT
+      hash: md5
+      md5: 19700549dc3b530a9197e75abe9247b5.dir
+      size: 121186657
+      nfiles: 18
+    - path: data/raw/SOLUSDT
+      hash: md5
+      md5: e130ab1f1be7e88272b4bf8923c7b39b.dir
+      size: 117236348
+      nfiles: 18
+    - path: src
+      hash: md5
+      md5: 1869ddb5dd87bb8b0b00c6ed2861af03.dir
+      size: 86773
+      nfiles: 17
+    outs:
+    - path: data/processed/clean.csv
+      hash: md5
+      md5: 98479df33c07e5f88a6d5279e85d9b10
+      size: 218404122
+    - path: models/model.joblib
+      hash: md5
+      md5: 397ee2ceeca37b0f8397f48200019fb1
+      size: 400668
+    - path: reports/metrics.json
+      hash: md5
+      md5: a4af278d4a32cd1f8b073607079f9ba7
+      size: 13770
+    - path: reports/predictions.csv
+      hash: md5
+      md5: d6fe01dab6bc9fb647c98c99e75abd73
+      size: 22593786
