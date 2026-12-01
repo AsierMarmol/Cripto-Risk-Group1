@@ -16,7 +16,7 @@ Proposed client pilot (README §1): Head of Market Risk decides on business day 
 features.py signature: get_feature_preprocessor(numeric_columns,categorical_columns,scale=True); configured windows in main.SETTINGS.
 Agreed extra parameters: optional candle roles/rules and loader file-schema settings; optional evaluate group_column/expected_groups; chronological split_settings/time_column/horizon/frequency.
 utils.py helpers: load_csv, save_csv, save_model, load_model; private compatibility helpers support implementation tests.
-Environment: Python3.12; environment.yml/requirements-verified.txt pin pipeline, notebook and grading tools; use the same interpreter throughout.
+Environment: laptops use environment.yml (Python 3.12.16 and exact model-library pins). CI and Docker target the linux-64 environment in conda-lock.yml.
 Decisions: 60 candles contain 59 returns; y strictly exceeds per-asset eligible-training linear RV90; labels never enter X; risk scores uncalibrated.
 Decisions: inference never silently drops rows; raw training-candle cleanup explicitly opts into dropping invalid rows before labels exist.
 Decisions: environment.yml is required now; runtime SETTINGS stay in main.py for Sessions4–9; config.yaml migration starts Session10; CI/logging extensions deferred.
@@ -30,11 +30,11 @@ Owners (team): train.py/evaluate.py/infer.py -> Selin; reviewer Christian; branc
 Owners (team): main.py/setup -> Asier; reviewers Gabriel(setup)/Selin(main); branch asier/feature.
 Owners (team): notebooks -> Selin; reviewer Asier; branch selin/features.
 Decisions: README PR -> team setup -> utils -> load/clean -> validate -> target/features -> model -> main -> notebooks; each waits for prior dev merge.
-Decisions: config/logger/active CI uploads are deferred to Session10+; release uses reviewed dev->main PR; no direct dev/main commits.
+For CI/CD, squash reviewed feature/* PRs into dev and use a reviewed merge commit from dev into main.
 The first-deliverable team reused member branches across milestones.
 Decisions: PRs #10–#13 merged into dev; Selin approved #13; dev d1ae374 reverified; PR #15 merged the first source release from dev into main (b3f4a2c).
 Decisions: 150 tests pass; branch coverage99.29%, Pylint9.75, complexityA/max10; actual scores/rows in README; gate pass never approves live use.
-Decisions: update the environment when environment.yml or requirements-verified.txt changes; preserve the same interpreter for all checks.
+Regenerate conda-lock.yml after dependency changes to environment.yml and commit both files together.
 
-## Feedback corrections and next phase
-Asier owns all first-deliverable feedback corrections. Gabriel is preparing the next-phase work split between Asier and Gabriel. They will agree and record module owners and reviewers here before implementation.
+## CI/CD ownership and review
+Asier owns configuration, logging, the gate, W&B tracking and registry, CD and release recovery. Gabriel owns the environment, DVC, serving and prediction tracing, Docker, CI and live checks. Review each other’s PRs. Follow README section 4 for candidate comparison and release evidence.

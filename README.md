@@ -69,7 +69,7 @@ Tag `v1.0.0` points to the subsequent merge of PR #17 at `13179be`. The model's 
 |-- reports/                 Generated metrics and diagnostic predictions
 |-- logs/                    Reserved for persistent logging in a later phase
 |-- environment.yml          Conda environment
-|-- requirements-verified.txt  Pinned Python packages used by the environment
+|-- conda-lock.yml           Exact Linux environment for CI and Docker
 |-- pytest.ini               Test discovery and runner settings
 `-- TEAM_BRIEF.md            Module owners, reviewers and agreed interfaces
 ```
@@ -87,12 +87,17 @@ conda activate crypto-volatility-mlops
 python -m pytest -vv
 python -m flake8 --isolated --max-line-length=120 --extend-ignore=E203 src tests
 python -m pytest --cov=src --cov-branch --cov-report=term-missing
+python -m src.main
+```
+
+The first-deliverable grading checks below used additional tools. To repeat them, install Pylint, Radon, Black, isort and detect-secrets in a separate grading environment.
+
+```powershell
 python -m pylint src
 python -m radon cc -s -a src
 python -m black --check src tests
 python -m isort --check-only src tests
 python -m detect_secrets scan
-python -m src.main
 ```
 
 If a fresh Miniconda installation reports `CondaToSNonInteractiveError` for default channels, run
@@ -106,16 +111,15 @@ default_channels: []
 
 Update only the channel entries in the relevant configuration, preserving unrelated settings, then retry creation.
 The project environment also declares `nodefaults`. No acceptance of unused default-channel terms is required.
-Windows environment creation was verified with Python 3.12.16. Selin recorded a macOS notebook run; other platform installation checks were not repeated in this final review.
+Earlier Windows and macOS results below describe the first-deliverable environment. PR #20 introduced the conda-forge specification and a lock for Linux x86-64.
 
 Select the same environment with **>Python: Select Interpreter**. If the environment already exists, update it
-whenever **`environment.yml` or its referenced `requirements-verified.txt` changes**:
+whenever `environment.yml` changes:
 `conda env update -f environment.yml --prune`. Then reactivate the environment and use the same interpreter for tests,
-notebooks and the pipeline.
+notebooks and the pipeline. After changing dependencies, regenerate the Linux lock with
+`conda-lock -p linux-64 -f environment.yml` and commit both files together.
 
-`environment.yml` already defines the current Python/dependency environment and is required now. It is distinct from
-runtime configuration: the kickoff guide keeps values in `main.SETTINGS` for Sessions 4–9 and moves them to
-`config.yaml` in Session 10. This refresh does not start that migration or change either YAML file.
+Application settings currently live in `main.SETTINGS`. Migrating them to `config.yaml` is the next pipeline change.
 
 Put the 54 original monthly CSVs in `data/raw/BTCUSDT/`, `ETHUSDT/` and `SOLUSDT/` (April 2025–September 2026).
 Alternatively, set `$env:ML_RAW_DIR` to your existing raw-data folder before running; do not copy large datasets unnecessarily.
@@ -205,7 +209,7 @@ work, as confirmed for the current scope. No deferred infrastructure or model op
 
 ## 3. Team integration
 
-Asier owns all corrections arising from the first-deliverable feedback. Gabriel is preparing the proposed split of next-phase work between Asier and Gabriel. They will record the agreed module owners and reviewers in `TEAM_BRIEF.md` before implementation.
+PR #18 addressed the first-deliverable feedback. The CI/CD responsibilities are in `TEAM_BRIEF.md`; section 4 lists the delivery checkpoints.
 
 ### First-deliverable assignments
 
@@ -227,11 +231,27 @@ The first-deliverable team reused member branches across milestones.
 
 ### Submitting changes
 
-Each owner opens a focused PR into `dev` and requests a teammate's review. Verify prerequisite merges before submitting dependent work.
+Start each milestone on a fresh `feature/*` branch from current `dev`. Request a teammate’s review and use **Squash and merge** into `dev`. Delete the feature branch after merge.
 
 Human reviewers approve and merge; do not bypass checks or commit directly to `dev` or `main`.
 After all required modules and notebooks are integrated, verify the complete tests, lint, pipeline,
 validation quality gate and saved-model inference. Resolve pending dependency tests before release.
-The final release is a separately reviewed `dev` → `main` PR.
+For the separately reviewed `dev` → `main` PR, choose **Create a merge commit**. Publish the release from `main` after CI passes.
 
 Calibration, business assessment-time benefit, live freshness limits and independent future confirmation remain unresolved.
+
+## 4. CI/CD delivery plan
+
+The first crypto deliverable is tagged `v1.0.0`. The Linux environment lock is on `dev` (PR #20). The following checkpoints adapt the course’s [Repo 3 walkthrough](https://github.com/2026-IE-MLOps-Course/3-mlops-CICD) to our BTC, ETH and SOL pipeline. Record run links, artifact versions and release tags as the team completes each checkpoint.
+
+| Order | Work | Evidence to retain |
+| --- | --- | --- |
+| 1. Data and settings | Set up the team’s DagsHub storage and W&B project. Move pipeline settings to `config.yaml`, configure console and file logging, and track the three asset folders with DVC. | A clean checkout can pull the data. Git contains pointers and the pipeline lock. A failed gate returns an error and saves no new model. |
+| 2. Baseline and registry | From a committed configuration, run `dvc repro`. Log per-asset and mean validation AP, the benchmark and threshold, the training commit and DVC input hashes in W&B. Review a passing baseline and assign the selected artifact the `prod` alias. | A concrete W&B model version resolves to the run, code and data that produced it. The score remains uncalibrated pending [calibration review](https://github.com/AsierMarmol/Cripto-Risk-Group1/issues/19). |
+| 3. API, Docker and CI | Expose `/health` and `/predict` using the saved pipeline and existing 60-candle contract. Build the image from the Linux lock. Run lint, training and the quality gate, tests with branch coverage, and the Docker build in CI. | A 60-candle example yields one score. The smoke test checks the response and expected release identity. Require `lint` and `test-and-build` on protected branches once the jobs exist. |
+| 4. First live release | After green CI on `main`, publish a release from that commit. CD retrieves the concrete `prod` artifact, smoke-tests and publishes the tagged GHCR image. Connect Render to that image and verify the live endpoints. | Green deployment, public service URL, and live `/health` showing the release commit and model version. |
+| 5. Candidate comparison | Train a second candidate with one documented configuration change. Use the same data, split, frozen label definition and 1.20× benchmark rule. Compare both W&B runs on validation. Promote and release the candidate only if the comparison supports it. Otherwise retain the baseline and record why. | Two run links, comparable per-asset and mean AP, a recorded selection decision and the selected artifact version. Historical final-period results are reserved for reporting. |
+| 6. Recovery | When two approved release images exist, deploy the older image by its existing tag, then roll forward to the intended image. Reconcile `prod` with the selected artifact at each step. | Record the reason, date, Actions runs and observed commit/model pair from each live `/health` response. Reuse the published images for both operations. |
+| 7. Prediction tracing | Send the project sample to live `/predict`. Trace its correlation ID from the response to Render logs (status and latency) and the W&B inference table (model version). With a 20-record flush threshold, 20 single-window scores supply 20 monitoring records. | Show a matching request in both systems, or document the unresolved monitoring failure. Link the live proof, model card, changelog, rollback record and team video from this README. |
+
+The pilot’s assessment-time and quality measurements remain business follow-up work. Each release decision uses the recorded ML evidence and the team’s review.
