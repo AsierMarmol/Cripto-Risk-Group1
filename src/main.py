@@ -16,11 +16,12 @@ import platform
 from pathlib import Path
 
 import pandas as pd
+from dotenv import load_dotenv
 from sklearn.pipeline import Pipeline
 
 from src import clean_data, evaluate, features, infer, load_data
 from src import target as target_module
-from src import train, utils, validate
+from src import tracking, train, utils, validate
 from src.config import load_config
 from src.logger import configure_logging
 
@@ -328,6 +329,9 @@ def _write_outputs(
     """Save the model, the test-period predictions and the run report."""
     paths, columns = (cfg["paths"], cfg["columns"])
     model_path = paths["model"]
+    portable_settings = {
+        k: v for k, v in results["evidence"]["settings"].items() if k != "paths"
+    }
     metadata = {
         "approval_status": "gate_passed",
         "validation_gate_pass": results["quality_gate"]["passed"],
@@ -335,11 +339,11 @@ def _write_outputs(
         "predictor_order": _input_columns(cfg),
         "feature_definitions": cfg["feature_definitions"],
         "label_cutoffs": results["volatility_cutoffs"],
-        "settings": results["evidence"]["settings"],
+        "settings": portable_settings,
         "calibration_status": "uncalibrated",
         "test_status": "prior analytical exposure; not independent confirmation",
     }
-    metadata["evidence"] = results["evidence"]
+    metadata["evidence"] = {**results["evidence"], "settings": portable_settings}
     identity = {
         "training": cfg["training"],
         "features": cfg["features"],
@@ -428,16 +432,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     args = parser.parse_args(argv)
+    load_dotenv(PROJECT_ROOT / ".env", override=False, encoding="utf-8-sig")
+    run = None
+    exit_code = 1
     try:
         cfg = resolved_settings(
             raw_dir=os.environ.get("ML_RAW_DIR"), config_path=args.config
         )
         configure_logging(cfg["logging"]["level"], cfg["paths"]["log_file"])
+        run = tracking.start_run(cfg)
         report = run_pipeline(cfg)
+        tracking.log_outcome(run, report, cfg)
+        exit_code = 0 if report["quality_gate"]["passed"] else 1
     except (OSError, KeyError, TypeError, ValueError) as exc:
         logger.error("Pipeline failed: %s", exc)
         return 1
-    if not report["quality_gate"]["passed"]:
+    finally:
+        if run is not None:
+            run.finish(exit_code=exit_code)
+    if exit_code:
         logger.warning("Quality gate NOT met: no model saved")
         return 1
     logger.info("Candidate artifact: %s", report["artifact"])

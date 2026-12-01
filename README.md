@@ -49,11 +49,11 @@ Confirm participants, rates, case selection and the start date before timing. On
 
 ## Live links
 
-The source and release history are on [GitHub](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases). The team will add the verified DagsHub remote, W&B runs and Render service here as they become available.
+The source and release history are on [GitHub](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases). The [tracked baseline run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/gm3aepnl) records the model and validation metrics. The team will add the verified DVC remote and Render service as they become available.
 
 ## Quick start
 
-From the repository root, activate the team environment, run the tests and train with the 54 monthly files available.
+From the repository root, activate the team environment and run the offline tests. Training uses the 54 monthly files. Set up tracking below first, or set `WANDB_MODE=disabled` in your local `.env` for training without an account.
 
 ```sh
 conda activate crypto-volatility-mlops
@@ -67,11 +67,11 @@ Load Binance archives, normalize UTC opening times, clean and validate candles, 
 
 ## Configuration and secrets
 
-`config.yaml` defines paths, schema, windows, dates, estimator, logging and gate. Relative paths resolve from the YAML file. `ML_RAW_DIR` can point to existing archives. Local training reads public data and needs no credentials. For the later DVC and W&B stages, set Actions secrets `DAGSHUB_TOKEN` and `WANDB_API_KEY` and variables `DAGSHUB_USER` and `WANDB_ENTITY`. Keep local credentials in ignored files.
+`config.yaml` defines paths, schema, windows, dates, estimator, logging and gate. Relative paths resolve from the YAML file. `ML_RAW_DIR` can point to existing archives. Copy `.env.example` to `.env` for local settings. The training CLI reads it at startup and gives existing environment variables priority. For automated runs, set Actions secrets `DAGSHUB_TOKEN` and `WANDB_API_KEY` and variables `DAGSHUB_USER` and `WANDB_ENTITY`. Keep local credentials in ignored files.
 
 ## Setup
 
-Create the native environment with `conda env create -f environment.yml`. Recreate from the current file before enabling W&B in A2. The exact Linux x86-64 build for CI and Docker is recorded in `conda-lock.yml`. After editing dependencies regenerate the lock and commit both files.
+Create the native environment with `conda env create -f environment.yml`. Use the current file for experiment tracking. The exact Linux x86-64 build for CI and Docker is recorded in `conda-lock.yml`. After editing dependencies regenerate the lock and commit both files.
 
 ## Get the data
 
@@ -85,7 +85,9 @@ Run `python -m flake8 --isolated --max-line-length=120 --extend-ignore=E203 src 
 
 ## Tracking and registry
 
-Asier will log baseline metrics, training commit and DVC input hashes in W&B, then record the concrete artifact version selected for the human-managed `prod` alias. Local `gate_passed` status identifies a candidate for review.
+Set `WANDB_ENTITY` and your private `WANDB_API_KEY` in the ignored `.env`. Run `python -m src.main` with `WANDB_MODE=online` to log the training revision, configuration, per-asset and mean AP, benchmark, gate and final-period diagnostics. Each available committed DVC pointer supplies an asset checksum. Missing pointers are recorded as null. The run also records a fingerprint of the SHA-256 manifest of the files actually read.
+
+Only a passing validation run publishes a model artifact. A reviewer checks the gate, chooses a concrete version of `crypto-volatility-model` and assigns the `prod` alias in W&B. The model remains uncalibrated. With `WANDB_ENTITY` and `WANDB_API_KEY` available in the shell, run `python scripts/fetch_prod_model.py` to download that alias, verify its SHA-256 and print the resolved `MODEL_VERSION`. Use `--output` to download to a separate file for verification.
 
 ## API
 
@@ -145,3 +147,4 @@ Asier owns config, logging, quality gate, tracking, CD and release recovery. Gab
 - `v1.0.0` records the first source release. The first-deliverable evidence and original five-person assignments remain in its history.
 - PR #18 addressed business and inference feedback. PR #20 introduced the Linux dependency lock.
 - A1 moves runtime settings to YAML, adds persistent logs and prevents failed runs from publishing a new model.
+- A2 trained the candidate for the planned first live release (`v2.0.0`) at Git revision `d3594d9`. Validation macro AP was 0.514824 against a 0.490392 gate. The public W&B run records the selected baseline. The release downloader resolved the reviewed `prod` alias to `crypto-volatility-model:v0` and verified its SHA-256. Replay with the downloaded version reproduced one saved historical score per asset. The run fingerprint covers 54 input files. Asset DVC pointers were unavailable at that revision. [Baseline experiment](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/gm3aepnl)

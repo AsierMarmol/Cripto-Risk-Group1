@@ -154,3 +154,12 @@ scope:
   start: '2025-04-01'
   end_exclusive: '2026-10-01'
   expected_months: 18
+
+# Online experiment and candidate model artifact.
+wandb:
+  enabled: true
+  project: crypto-volatility
+  model_artifact_name: crypto-volatility-model
+  job_type: training-pipeline
+  name: 01-hgb-baseline
+  tags: [baseline, hist-gradient-boosting, uncalibrated]

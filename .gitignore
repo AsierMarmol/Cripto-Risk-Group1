@@ -52,3 +52,6 @@ results/
 # Raw Binance downloads and their checksums
 *.zip
 *.CHECKSUM
+
+# Local W&B run files
+/wandb/
