@@ -30,6 +30,8 @@ Temporary tests may deliberately require a stronger gate to exercise failure; th
 Run `python -m pytest -vv tests/test_main.py`, then full tests and `python -m flake8 src tests`.
 Branch-coverage check: `python -m pytest --cov=src --cov-branch --cov-report=term-missing`.
 Fresh-process raw-input paths are not fully reflected in the parent process's coverage report.
+The relocation regression compares metrics.json byte for byte across two output roots on both a passed gate and a rejected run.
+
 ## Final cross-module checks
 
 `tests/test_release_contracts.py` exercises the public CSV/model persistence, unfitted recipe, training and inference
