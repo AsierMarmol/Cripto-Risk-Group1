@@ -1,14 +1,156 @@
-# config.yaml  [Settings: single source of truth]
-# -------------------------------------------------------------------
-# Purpose   Every NON-SECRET setting the pipeline needs, in one place
-# Read by   main.py (stage 3: through src/config.py), later also api.py
-# Why       Change the target, features or split sizes without touching code
-# Never     Secrets (API keys, passwords). Those go in .env
-#
-# Typical sections
-#   paths     where raw data, model, inference data and predictions live
-#   problem   target column, problem type (classification or regression), ID column
-#   split     test size, validation size, random seed
-#
-# Stage 2: the same values live in a SETTINGS dictionary at the top of src/main.py
-# Stage 3: main.py reads this file instead, with the same key names
+# Input and output paths relative to this file.
+paths:
+  raw_dir: data/raw
+  clean_data: data/processed/clean.csv
+  model: models/model.joblib
+  predictions: reports/predictions.csv
+  metrics: reports/metrics.json
+  log_file: logs/pipeline.log
+
+# Supervised classification task.
+problem:
+  problem_type: classification
+
+# Canonical column roles.
+columns:
+  symbol_col: symbol
+  time_col: open_time
+  open_col: open
+  high_col: high
+  low_col: low
+  close_col: close
+  volume_col: volume
+  quote_volume_col: quote_volume
+  trades_col: trade_count
+  future_volatility_col: future_rv
+  target_col: high_volatility
+
+# Binance monthly archive schema.
+data:
+  file_pattern: '**/*-1m-*.csv'
+  symbol_regex: ^([A-Z0-9]+)-1m-
+  raw_columns:
+  - open_time
+  - open
+  - high
+  - low
+  - close
+  - volume
+  - close_time
+  - quote_volume
+  - trade_count
+  - taker_buy_base_volume
+  - taker_buy_quote_volume
+  - ignore
+
+# Candle integrity and supported markets.
+rules:
+  frequency: 1min
+  close_time_column: close_time
+  microseconds_above: 100000000000000.0
+  value_columns:
+  - open
+  - high
+  - low
+  - close
+  - volume
+  - quote_volume
+  - trade_count
+  positive_columns:
+  - open
+  - high
+  - low
+  - close
+  non_negative_columns:
+  - volume
+  - quote_volume
+  - trade_count
+  allowed_symbols:
+  - BTCUSDT
+  - ETHUSDT
+  - SOLUSDT
+  target_values:
+  - 0
+  - 1
+
+# Past-only predictors and window lengths.
+features:
+  parameters:
+    return_windows:
+    - 1
+    - 5
+    - 15
+    - 30
+    rv_windows:
+    - 5
+    - 15
+    - 30
+    activity_short: 5
+  windows:
+    short: 15
+    long: 60
+  numeric:
+  - return_1
+  - return_5
+  - return_15
+  - return_30
+  - rv_5
+  - rv_15
+  - rv_30
+  - rv_60c_59r
+  - range_mean_60
+  - volume_ratio_5_60
+  - trades_ratio_5_60
+  - hour_sin
+  - hour_cos
+  - weekday_sin
+  - weekday_cos
+  categorical:
+  - symbol
+
+# Forward horizon and training quantile.
+target:
+  horizon: 15
+  quantile: 0.9
+
+# Inclusive UTC decision-time boundaries.
+split:
+  train_end: '2026-03-31 23:59:00'
+  validation_end: '2026-06-30 23:59:00'
+
+# Fixed estimator and random seed.
+training:
+  model_type: hist_gradient_boosting
+  random_state: 42
+  params:
+    max_iter: 100
+    max_leaf_nodes: 31
+    learning_rate: 0.1
+    min_samples_leaf: 100
+    early_stopping: false
+
+# Validation-only comparison against trailing realized volatility.
+quality_gate:
+  metric: average_precision
+  direction: higher_is_better
+  split: validation
+  benchmark_column: rv_60c_59r
+  min_ratio_vs_benchmark: 1.2
+
+# Console and file verbosity.
+logging:
+  level: INFO
+
+# Feature meanings stored with the fitted model.
+feature_definitions:
+  returns: log(C[t]/C[t-k]), k=1/5/15/30
+  rv: sqrt(sum of last k squared log returns), k=5/15/30; benchmark 59 internal returns
+  range: mean((high-low)/close) over 60 candles
+  activity: 5-candle mean / 60-candle mean, volume/trades
+  calendar: cyclical UTC decision hour and weekday
+
+# Approved historical data inventory.
+scope:
+  start: '2025-04-01'
+  end_exclusive: '2026-10-01'
+  expected_months: 18

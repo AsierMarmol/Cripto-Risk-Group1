@@ -9,21 +9,20 @@ python -m flake8 src tests
 
 Module owners add their tests first, record an actual expected failure, and then implement their module.
 Use synthetic data and pytest's disposable temporary folders, never production datasets or outputs.
-The shared conftest.py and fixture_settings.json provide synthetic candle fixtures; dependencies import lazily.
-The JSON and generated temporary YAML are test fixtures, not runtime configuration. Runtime values remain in main.SETTINGS.
+conftest.py derives a temporary YAML from config.yaml and uses synthetic candles and isolated output paths.
 
 pytest.ini uses .pytest_cache/pytest-tmp. Do not store project data there: pytest clears its dedicated temporary child.
 The suite now covers the merged modules and main integration; an empty collection is never a passing suite.
 Run relevant unit tests, available integrations and lint at each milestone; record actual counts and pending dependencies.
 Do not claim skipped tests passed. Final integration requires zero pending dependency skips.
 The supplied grading slides set a 90% branch-coverage gate and 95% for full coverage marks.
-Statement coverage and the combined TOTAL are not substitutes for branch coverage. CI, YAML migration and custom logging remain deferred.
+Statement coverage and the combined TOTAL are not substitutes for branch coverage. Configuration and logging tests cover invalid YAML, missing sections, invalid paths and repeated logger setup.
 
 ## Main-pipeline checks
 
 `tests/test_main.py` covers chronological decision-time splits, boundary-label purging, aligned X/y,
 training-only thresholds, gate equality and invalid evidence, portable settings and inventory checks.
-The synthetic end-to-end entrypoint test patches SETTINGS, verifies selection is recorded before final evaluation,
+The synthetic end-to-end entrypoint test supplies a temporary YAML, verifies selection is recorded before final evaluation,
 preserves an accepted-artifact sentinel, and checks candidate metadata, per-asset macro AP and prediction identifiers.
 A fresh Python process verifies raw-candle reload without training and parity between microsecond/millisecond inputs.
 Temporary tests may deliberately require a stronger gate to exercise failure; the default 1.20 gate is never lowered.
@@ -50,5 +49,5 @@ The secret scanner flags the frozen notebook's embedded PNG as a high-entropy Ba
 not a credential. Do not remove frozen notebook content or hide a real finding to make the scan appear empty.
 See the main README for the latest measured suite and grading results.
 
-Latest verified suite: 150 passed, zero failures/errors/skips; statement coverage 99.87%, branch coverage 99.29%.
+First-deliverable snapshot: 150 passed, zero failures/errors/skips; statement coverage 99.87%, branch coverage 99.29%.
 Two main.py branch outcomes remain outside the in-process coverage run; the actual full-data CLI was checked separately.

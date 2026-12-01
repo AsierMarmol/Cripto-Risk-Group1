@@ -13,13 +13,13 @@ Split: train Apr2025–Mar2026; validation Apr–Jun2026; final Jul–Sep2026; U
 Validation rules: finite positive OHLC, UTC minute grid, finite nonnegative volume, integer nonnegative trades, valid candle duration; exact duplicates removable, conflicts rejected.
 Proposed client pilot (README §1): Head of Market Risk decides on business day 10. Target ≥15% lower median assessment time with both quality measures preserved and zero critical assisted errors. Budget ceiling €2,500. Asier coordinates; client participation and business results are unconfirmed.
 ## Interfaces and settings
-features.py signature: get_feature_preprocessor(numeric_columns,categorical_columns,scale=True); configured windows in main.SETTINGS.
+features.py signature: get_feature_preprocessor(numeric_columns,categorical_columns,scale=True); configured windows in config.yaml.
 Agreed extra parameters: optional candle roles/rules and loader file-schema settings; optional evaluate group_column/expected_groups; chronological split_settings/time_column/horizon/frequency.
 utils.py helpers: load_csv, save_csv, save_model, load_model; private compatibility helpers support implementation tests.
-Environment: laptops use environment.yml (Python 3.12.16 and exact model-library pins). CI and Docker target the linux-64 environment in conda-lock.yml.
+Environment: Python3.12; environment.yml defines the native environment and conda-lock.yml pins the Linux build; use the same interpreter throughout.
 Decisions: 60 candles contain 59 returns; y strictly exceeds per-asset eligible-training linear RV90; labels never enter X; risk scores uncalibrated.
 Decisions: inference never silently drops rows; raw training-candle cleanup explicitly opts into dropping invalid rows before labels exist.
-Decisions: environment.yml is required now; runtime SETTINGS stay in main.py for Sessions4–9; config.yaml migration starts Session10; CI/logging extensions deferred.
+Decisions: src/config.py loads config.yaml; src/logger.py configures console and file logging. A failed validation gate returns 1 and saves metrics only.
 Decisions: final period has prior analytical exposure; time-block rather than independent-row uncertainty is needed if added later.
 ## First-deliverable assignments and review
 Owners (team): utils.py -> Gabriel; reviewer Asier; branch gabrielstec/feature.
@@ -30,11 +30,11 @@ Owners (team): train.py/evaluate.py/infer.py -> Selin; reviewer Christian; branc
 Owners (team): main.py/setup -> Asier; reviewers Gabriel(setup)/Selin(main); branch asier/feature.
 Owners (team): notebooks -> Selin; reviewer Asier; branch selin/features.
 Decisions: README PR -> team setup -> utils -> load/clean -> validate -> target/features -> model -> main -> notebooks; each waits for prior dev merge.
-For CI/CD, squash reviewed feature/* PRs into dev and use a reviewed merge commit from dev into main.
+Decisions: squash reviewed feature/* PRs into dev; use a reviewed dev-to-main merge commit for release.
 The first-deliverable team reused member branches across milestones.
 Decisions: PRs #10–#13 merged into dev; Selin approved #13; dev d1ae374 reverified; PR #15 merged the first source release from dev into main (b3f4a2c).
-Decisions: 150 tests pass; branch coverage99.29%, Pylint9.75, complexityA/max10; actual scores/rows in README; gate pass never approves live use.
-Regenerate conda-lock.yml after dependency changes to environment.yml and commit both files together.
+First-deliverable snapshot: 150 tests passed; branch coverage99.29%, Pylint9.75, complexityA/max10; actual scores/rows in README; gate pass never approves live use.
+Regenerate conda-lock.yml after dependency changes to environment.yml. Recreate the local environment before A2.
 
 ## CI/CD ownership and review
-Asier owns configuration, logging, the gate, W&B tracking and registry, CD and release recovery. Gabriel owns the environment, DVC, serving and prediction tracing, Docker, CI and live checks. Review each other’s PRs. Follow README section 4 for candidate comparison and release evidence.
+Asier owns configuration, logging, the gate, W&B tracking and registry, CD and release recovery. Gabriel owns the environment, DVC, serving and prediction tracing, Docker, CI and live checks. Review each other's PRs. A gate pass permits saving an uncalibrated candidate. Registry promotion requires a separate review. Record the comparison, recovery and tracing evidence in the [release checklist](README.md#releases-and-rollback).
