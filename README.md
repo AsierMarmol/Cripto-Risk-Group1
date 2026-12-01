@@ -75,7 +75,7 @@ Create the native environment with `conda env create -f environment.yml`. Recrea
 
 ## Get the data
 
-Place the monthly BTCUSDT, ETHUSDT and SOLUSDT archives under `data/raw/<symbol>/` or set `ML_RAW_DIR`. The loader accepts the original headerless one-minute CSVs. Once the three asset folders are tracked by DVC, Gabriel will verify a pull from a clean checkout and record the shared remote and command here. [Raw data layout](data/raw/README.md)
+Place the monthly BTCUSDT, ETHUSDT and SOLUSDT archives under `data/raw/<symbol>/` or set `ML_RAW_DIR`. The loader accepts the original headerless one-minute CSVs. Once the three asset folders are tracked by DVC, Gabriel will verify a pull from a clean checkout and record the shared remote and command here. Once the DVC pipeline and lock file are on the branch, use `dvc pull` to retrieve the tracked inputs and `dvc repro` to reproduce the committed baseline. [Raw data layout](data/raw/README.md)
 
 ## Run
 
@@ -85,7 +85,7 @@ Run `python -m flake8 --isolated --max-line-length=120 --extend-ignore=E203 src 
 
 ## Tracking and registry
 
-Once DVC is integrated, reproduce the committed baseline with `dvc repro`. Asier will log per-asset and mean validation AP, the benchmark and threshold, the training commit and the DVC input hashes in W&B, then record the concrete artifact version selected for the human-managed `prod` alias. Local `gate_passed` status identifies a candidate for review.
+Asier will log baseline metrics, training commit and DVC input hashes in W&B, then record the concrete artifact version selected for the human-managed `prod` alias. Local `gate_passed` status identifies a candidate for review.
 
 ## API
 
@@ -103,7 +103,10 @@ Gabriel owns lint, training, tests and image-build CI. Asier owns release-trigge
 
 These checkpoints adapt the course walkthrough to the crypto pipeline. Add the run links, artifact versions, image tags and live service URL as each step is verified. [Course reference](https://github.com/2026-IE-MLOps-Course/3-mlops-CICD)
 
-1. **Release the baseline.** After CI passes on `main`, publish a release from the verified commit. CD retrieves the concrete W&B model version behind `prod`, tests the packaged image and publishes its tag to GHCR. Deploy that image to Render. Record the deployment run and confirm the commit and model version from live `/health`.
+1. **Release the baseline.** Once CI passes on `main`, publish a release from the reviewed commit. Use these checks when implementing and testing CD:
+   - **Tag.** Resolve the release tag to its full commit SHA. Check it is an ancestor of `origin/main` before publishing. Exercise the guard with a tag on a feature-only commit and confirm publication is blocked.
+   - **Image.** Resolve `prod` once with the release downloader, verify the artifact checksum, and keep the returned `MODEL_VERSION`. Embed that model and the tag's commit SHA in the image. Start the image locally and run the smoke test against `/health` and a valid 60-candle `/predict` request. Publish this same tested image to GHCR only if the commit, model version and prediction checks pass.
+   - **Live service.** Deploy the published image tag to Render. Compare the live `/health` fields `git_commit` and `model_version` with the release SHA and the concrete version captured during the build. Smoke-test `/predict` again and record the deployment run, image tag and observed values.
 2. **Compare the candidate.** Make one documented configuration change. Use the same data, chronological splits, training-only label thresholds and 1.20× benchmark rule. Record both W&B run links, per-asset and mean validation AP, and the selection reason. If the evidence supports promotion, assign `prod` to the selected version and release it through the reviewed workflow. Otherwise keep serving the baseline and continue to prediction tracing.
 3. **Verify recovery when two approved images exist.** Move `prod` to the baseline artifact and redeploy its existing image tag. Then move `prod` back to the selected artifact and redeploy its image tag. At each step, record the reason, date, Actions run, observed commit and model version from live `/health`, and the result of a sample prediction. Changing the alias alone leaves the running image in place.
 4. **Trace live predictions.** Submit valid 60-candle windows to `/predict` until the monitoring buffer has received at least 20 prediction records. Capture the `x-correlation-id` response header. For a sampled request, match its ID to the model version in the W&B `inference_logs` table and to the HTTP status and latency in Render logs. If records are missing, document the gap. Link the verified trace, recovery record and team video here.
