@@ -1,0 +1,74 @@
+name: Record the tracked Linux baseline
+on:
+  push:
+    branches: [feature/tracked-linux-baseline]
+    paths: [.github/workflows/tracked-linux-baseline.yml]
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 45601b17df0117bea8bee51ecd5675d55a3c34fb
+          persist-credentials: false
+
+      - uses: actions/cache@v5
+        with:
+          path: ~/conda_pkgs_dir
+          key: conda-${{ runner.os }}-${{ hashFiles('conda-lock.yml') }}
+
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: 25.9.1-0
+          auto-activate-base: true
+          activate-environment: ""
+          conda-remove-defaults: "true"
+          pkgs-dirs: ~/conda_pkgs_dir
+
+      - name: Install the pinned Linux environment
+        run: |
+          conda create -n lock-tool -c conda-forge --override-channels -y conda-lock=4.1.0
+          conda run -n lock-tool conda-lock install --name crypto conda-lock.yml
+
+      - name: Pull only the original training inventory
+        env:
+          DAGSHUB_USER: ${{ vars.DAGSHUB_USER }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          conda activate crypto
+          dvc remote modify dagshub --local auth basic
+          dvc remote modify dagshub --local user "$DAGSHUB_USER"
+          dvc remote modify dagshub --local password "$DAGSHUB_TOKEN"
+          dvc pull data/raw/{BTCUSDT,ETHUSDT,SOLUSDT}.dvc
+          test "$(find data/raw -name '*.csv' | wc -l)" -eq 54
+
+      - name: Run the tracked baseline from the merged training revision
+        env:
+          WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
+          WANDB_ENTITY: ${{ vars.WANDB_ENTITY || 'asiermarmol-ie-university' }}
+          WANDB_MODE: online
+        run: |
+          conda activate crypto
+          test -n "$WANDB_API_KEY"
+          test "$WANDB_ENTITY" = asiermarmol-ie-university
+          test "$(git rev-parse HEAD)" = 45601b17df0117bea8bee51ecd5675d55a3c34fb
+          dvc repro --force
+          git diff --exit-code -- dvc.lock
+          sha256sum models/model.joblib reports/metrics.json
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tracked-baseline-evidence
+          path: |
+            reports/metrics.json
+            dvc.lock
+            logs/pipeline.log
+          retention-days: 30
