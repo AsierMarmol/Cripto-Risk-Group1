@@ -25,4 +25,4 @@
 Report Pylint, Radon, Black/isort and secret-scan findings honestly; never suppress checks to raise a score.
 Documentation/setup PRs should explain nonapplicable checks rather than claiming tests passed.
 Final integration requires all dependency tests active and passing.
-Record the relevant run, artifact or release evidence for CI/CD milestones. -->
+Link the run, artifact or release evidence requested by the README for this milestone. -->

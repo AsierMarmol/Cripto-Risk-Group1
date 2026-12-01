@@ -37,4 +37,4 @@ First-deliverable snapshot: 150 tests passed; branch coverage99.29%, Pylint9.75,
 Regenerate conda-lock.yml after dependency changes to environment.yml. Recreate the local environment before A2.
 
 ## CI/CD ownership and review
-Asier owns configuration, logging, the gate, W&B tracking and registry, CD and release recovery. Gabriel owns the environment, DVC, serving and prediction tracing, Docker, CI and live checks. Review each other's PRs. A gate pass permits saving an uncalibrated candidate. Registry promotion requires a separate review.
+Asier owns configuration, logging, the gate, W&B tracking and registry, CD and release recovery. Gabriel owns the environment, DVC, serving and prediction tracing, Docker, CI and live checks. Review each other's PRs. A gate pass permits saving an uncalibrated candidate. Registry promotion requires a separate review. Record the comparison, recovery and tracing evidence in the [release checklist](README.md#releases-and-rollback).
