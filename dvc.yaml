@@ -1,0 +1,26 @@
+# dvc.yaml: the whole pipeline as one DVC stage
+# Git keeps this file and dvc.lock, which records the fingerprint of every input and output,
+# so each commit names the exact data, settings and code behind its results
+#   dvc pull     download the raw Binance files from DagsHub (needs a DagsHub login)
+#   dvc repro    run the pipeline if an input changed, then update dvc.lock
+#   dvc status   show what changed since dvc.lock was written
+# A failed quality gate stops the stage: no model is saved and dvc.lock is not updated
+stages:
+  pipeline:
+    cmd: python -m src.main
+    deps:
+      - src
+      - config.yaml
+      - data/raw/BTCUSDT
+      - data/raw/ETHUSDT
+      - data/raw/SOLUSDT
+    outs:
+      # cache: false: Git ignores these files and DVC only records their fingerprints
+      - data/processed/clean.csv:
+          cache: false
+      - models/model.joblib:
+          cache: false
+      - reports/predictions.csv:
+          cache: false
+      - reports/metrics.json:
+          cache: false
