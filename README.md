@@ -210,6 +210,19 @@ Histogram Gradient Boosting uses BTC, ETH and SOL data. The training period is A
 
 The final period has prior analytical exposure. The score is uncalibrated. Time savings, operational limits and independent future confirmation remain open. [Calibration review](https://github.com/AsierMarmol/Cripto-Risk-Group1/issues/19)
 
+### Linux release model decision · 2 December 2026
+
+Asier chose to retain the released `crypto-volatility-model:v1` (31 leaves) for historical replay. The 15-leaf candidate, `crypto-volatility-model:v2`, passed the validation gate and slightly improved ETH average precision (AP). Its lower BTC and SOL scores reduced the equal-weight mean AP by 0.001793. Both artifacts produce uncalibrated scores. Gabriel’s confirmation of this post-comparison decision is pending.
+
+| Validation asset | 60-minute benchmark AP | Released v1 (31 leaves) | Candidate v2 (15 leaves) |
+| --- | ---: | ---: | ---: |
+| BTCUSDT | 0.512730 | 0.599682 | 0.596958 |
+| ETHUSDT | 0.328590 | 0.442748 | 0.443061 |
+| SOLUSDT | 0.384659 | 0.503005 | 0.500037 |
+| **Equal-weight mean** | **0.408660** | **0.515145** | **0.513352** |
+
+Both Linux runs used the same 54 Binance files, DVC input hashes and 393,078 validation rows from April through June 2026. Only the training parameter `max_leaf_nodes` changed. The required mean AP was 0.490392 (1.20 times the benchmark). The October–December 2026 snapshot remains reserved for evaluation after joint model selection. [Released model run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [15-leaf candidate run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/up1mccm0) · [Linux experiment workflow](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46787726826)
+
 ## Repository structure
 
 | Location | Contents |
