@@ -55,7 +55,7 @@ The public classroom API scores historical candles. Open the interactive API doc
 
 The released container includes its model. The registry records the training run, and DagsHub holds the versioned inputs. [GHCR image](https://github.com/AsierMarmol/Cripto-Risk-Group1/pkgs/container/cripto-risk-group1) · [W&B project](https://wandb.ai/asiermarmol-ie-university/crypto-volatility) · [Released model training run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [DVC storage](https://dagshub.com/AsierMarmol/cripto-risk-group1) · [GitHub releases](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases)
 
-From the repository root, run the live smoke test for `v2.0.1`. It checks the deployed version and submits the committed BTC example.
+From the repository root, run the live smoke test for `v2.0.1`. The free Render service can take time to wake up. The script retries health checks, then submits the committed BTC example and prints `SMOKE TEST PASSED` when both responses match the expected release.
 
 ```sh
 python scripts/smoke_test.py --url https://cripto-risk-group1.onrender.com --expect-commit 53aac7c7903e588ed9554a224be2a81c86ff13d7 --expect-model-version crypto-volatility-model:v1 --timeout 180

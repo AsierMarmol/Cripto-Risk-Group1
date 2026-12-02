@@ -21,7 +21,7 @@ Module owners add their tests first, record an actual expected failure, and then
 Use synthetic data and pytest's disposable temporary folders, never production datasets or outputs.
 conftest.py derives a temporary YAML from config.yaml and uses synthetic candles and isolated output paths.
 
-pytest.ini uses .pytest_cache/pytest-tmp. Do not store project data there: pytest clears its dedicated temporary child.
+Pytest creates a per-run directory under the system temp folder. This keeps W&B table paths short on Windows, even for deeply nested clones.
 The suite now covers the merged modules and main integration; an empty collection is never a passing suite.
 Run relevant unit tests, available integrations and lint at each milestone; record actual counts and pending dependencies.
 Do not claim skipped tests passed. Final integration requires zero pending dependency skips.
