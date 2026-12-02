@@ -7,7 +7,9 @@ A rejected run writes its metrics with `artifact: null` and leaves any existing 
 Only trusted serialized artifacts should be loaded. Generated models are ignored by Git.
 
 Local verification on 10 November 2026 reloaded the real-data candidate in a fresh process with fitting disabled
-and matched stored predictions using historical and REST timestamp units. Release approval remains pending.
+and matched stored predictions using historical and REST timestamp units. On 2 December the team
+selected the Linux-trained `crypto-volatility-model:v1` for the classroom replay release.
+[Reviewed model decision](https://github.com/AsierMarmol/Cripto-Risk-Group1/pull/34)
 
 To inspect a trusted artifact, call `bundle = utils.load_model(path)` after `from src import utils`.
 The fitted sklearn pipeline is `bundle["model"]`; metadata is `bundle["metadata"]`.

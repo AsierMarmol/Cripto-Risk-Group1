@@ -17,9 +17,12 @@ logger = logging.getLogger(__name__)
 def run_lineage(
     assets: list[str], repo_root: Path = Path(__file__).resolve().parents[1]
 ) -> dict:
-    """Read DVC checksums from the training revision, including unavailable pointers."""
+    """Inputs: asset symbols and the Git checkout used for training.
+    Outputs: its commit and each asset's DVC MD5, with None for unavailable values.
+    Why: reading pointers from that commit ties the run to its versioned inputs."""
 
     def git(*args: str) -> str:
+        """Return the requested Git metadata, or empty text if unavailable."""
         result = subprocess.run(
             ["git", "-C", str(repo_root), *args],
             capture_output=True,
@@ -44,7 +47,9 @@ def run_lineage(
 
 
 def start_run(cfg: dict) -> Any:
-    """Start an opted-in experiment. Existing configs and disabled CI runs need no SDK."""
+    """Inputs: pipeline settings and the W&B environment for this process.
+    Outputs: a training run with configuration and lineage, or None when disabled.
+    Why: tracked runs can be reproduced while CI can train without registry access."""
     options = cfg.get("wandb", {})
     if not isinstance(options, dict) or not isinstance(
         options.get("enabled", False), bool
@@ -88,7 +93,9 @@ def start_run(cfg: dict) -> Any:
 
 
 def log_outcome(run: Any, report: dict, cfg: dict) -> None:
-    """Log the measured scores and attach only the model saved by this passing run."""
+    """Inputs: an optional W&B run, the measured evaluation report and artifact settings.
+    Outputs: records metrics on the run and logs a model artifact only for a passing gate.
+    Why: rejected runs retain evaluation evidence without adding a release candidate."""
     if run is None:
         return
     gate = report["quality_gate"]

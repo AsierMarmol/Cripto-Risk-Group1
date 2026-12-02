@@ -7,6 +7,7 @@ import re
 import zipfile
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -19,8 +20,18 @@ def candle(opened_us: int, close: str = "100.5") -> list[str]:
     """One valid archive row."""
     closed = opened_us + collector.MINUTE_US - 1
     return [
-        str(opened_us), "100.0", "101.0", "99.0", close, "5.0",
-        str(closed), "500.0", "7", "2.0", "200.0", "0",
+        str(opened_us),
+        "100.0",
+        "101.0",
+        "99.0",
+        close,
+        "5.0",
+        str(closed),
+        "500.0",
+        "7",
+        "2.0",
+        "200.0",
+        "0",
     ]
 
 
@@ -50,18 +61,30 @@ class FakeBinance:
     def download(self, url: str) -> bytes:
         if "klines?" in url:
             return self.page(url)
-        name = re.search(r"/([A-Z]+-1m-[\d-]+)\.zip", url).group(1)
-        content = zip_bytes(name, self.archive_rows[name.split("-", 1)[0]].get(name, []))
+        archive_name = re.search(r"/([A-Z]+-1m-[\d-]+)\.zip", url)
+        assert archive_name is not None, f"Unexpected archive URL: {url}"
+        name = archive_name.group(1)
+        content = zip_bytes(
+            name, self.archive_rows[name.split("-", 1)[0]].get(name, [])
+        )
         if url.endswith(".CHECKSUM"):
-            digest = "0" * 64 if self.bad_checksum else hashlib.sha256(content).hexdigest()
+            digest = (
+                "0" * 64 if self.bad_checksum else hashlib.sha256(content).hexdigest()
+            )
             return f"{digest}  {name}.zip\n".encode("ascii")
         return content
 
     def page(self, url: str) -> bytes:
         if self.empty_api:
             return b"[]"
-        start, end = (int(re.search(f"{key}=(\\d+)", url).group(1)) for key in ("startTime", "endTime"))
-        rows = [api_candle(ms) for ms in range(start, end + 1, MINUTE_MS)][: collector.PAGE_LIMIT]
+        query = parse_qs(urlsplit(url).query)
+        assert (
+            "startTime" in query and "endTime" in query
+        ), f"Missing API time bounds: {url}"
+        start, end = (int(query[key][0]) for key in ("startTime", "endTime"))
+        rows = [api_candle(ms) for ms in range(start, end + 1, MINUTE_MS)][
+            : collector.PAGE_LIMIT
+        ]
         if self.api_close:
             rows[0][4] = self.api_close
         return json.dumps(rows).encode("ascii")
@@ -76,7 +99,9 @@ def fixture_binance(tmp_path, monkeypatch) -> FakeBinance:
     monkeypatch.setattr(collector, "PAGE_LIMIT", 50)
     monkeypatch.setattr(collector, "ROOT", tmp_path)
     monkeypatch.setattr(
-        collector, "archive_names", lambda symbol: [("daily", f"{symbol}-1m-2026-11-30")]
+        collector,
+        "archive_names",
+        lambda symbol: [("daily", f"{symbol}-1m-2026-11-30")],
     )
     fake = FakeBinance()
     first = collector.to_us(start)
@@ -189,7 +214,9 @@ def break_api(fake):
         (break_api, "overlap"),
     ],
 )
-def test_untrusted_input_stops_the_collection(binance, tmp_path, caplog, fault, message):
+def test_untrusted_input_stops_the_collection(
+    binance, tmp_path, caplog, fault, message
+):
     fault(binance)
     assert run(tmp_path) == 1
     assert message in caplog.text
@@ -200,7 +227,9 @@ def test_archive_with_another_file_is_rejected(monkeypatch):
     content = zip_bytes("other", [])
     checksum = f"{hashlib.sha256(content).hexdigest()}  name.zip".encode("ascii")
     monkeypatch.setattr(
-        collector, "download", lambda url: checksum if url.endswith("CHECKSUM") else content
+        collector,
+        "download",
+        lambda url: checksum if url.endswith("CHECKSUM") else content,
     )
     with pytest.raises(collector.CollectionError, match="unexpected archive"):
         collector.fetch_archive("BTCUSDT", "daily", "name")
