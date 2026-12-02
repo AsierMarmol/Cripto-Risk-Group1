@@ -37,4 +37,11 @@ First-deliverable snapshot: 150 tests passed; branch coverage99.29%, Pylint9.75,
 After changing dependencies in `environment.yml`, regenerate `conda-lock.yml` and recreate the local environment before tracking training runs in W&B.
 
 ## CI/CD ownership and review
-Asier owns configuration, logging, the gate, W&B tracking and registry, CD and release recovery. Gabriel owns the environment, DVC, serving and prediction tracing, Docker, CI and live checks. Review each other's PRs. A gate pass permits saving an uncalibrated candidate. Registry promotion requires a separate review. Record the comparison, recovery and tracing evidence in the [release checklist](README.md#releases-and-rollback).
+
+| Responsibility | Owner and evidence |
+| --- | --- |
+| Implementation | Asier handled configuration, logging, the quality gate, W&B tracking and registry, deployment and recovery. Gabriel handled the environment, DVC, the serving API, prediction tracing, Docker and CI. He independently smoke-tested the first live release. [Delivery checklist](docs/DELIVERY_CHECKLIST.md#technical-delivery-order) |
+| Final verification and submission | Asier owns clean-checkout reproduction, public access checks, the final live smoke test and the release evidence. Record the tested tag, commit, model version and results under [final release sign-off](docs/DELIVERY_CHECKLIST.md#final-release-sign-off). |
+| Pull request approval | A second teammate with write access reviews each release change. For Asier's PRs, Gabriel can provide that approval. Squash feature PRs into `dev` and use a merge commit for `dev` into `main`. |
+
+A passing training gate permits saving an uncalibrated candidate. Registry promotion requires a separate model review. The team selected `crypto-volatility-model:v1` for historical replay. [Model selection](https://github.com/AsierMarmol/Cripto-Risk-Group1/pull/34#pullrequestreview-6148897638)
