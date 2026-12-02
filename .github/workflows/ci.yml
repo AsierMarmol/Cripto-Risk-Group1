@@ -94,6 +94,7 @@ jobs:
       - name: Run the pipeline and its quality gate
         run: |
           conda activate crypto
+          LC_ALL=C lscpu | grep -E '^CPU\(s\):|^Model name:'
           dvc repro
 
       - name: Write the gate result to the run summary
@@ -143,6 +144,9 @@ jobs:
             dvc.lock
           retention-days: 30
           if-no-files-found: warn
+
+      - name: Verify the reproduced pipeline matches the committed DVC lock
+        run: git diff --exit-code -- dvc.lock
 
       - name: Build the serving image
         run: |

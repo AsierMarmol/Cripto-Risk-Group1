@@ -1,7 +1,9 @@
 # Inference inputs
 
-The local batch pipeline produces historical diagnostic predictions. Raw-candle replay is also available
-through `src.infer.score_candles`; no API or polling service is implemented in this deliverable.
+The batch pipeline produces historical diagnostic predictions. For a single historical window,
+use `src.infer.score_candles` locally or send the committed JSON sample to the released
+`POST /predict` endpoint. The HTTP API takes the symbol once and expects 60 ISO-timestamped candles.
+The table below describes the local DataFrame interface. [HTTP example and contract](../../README.md#api)
 
 ## Public raw-candle contract
 
@@ -36,8 +38,8 @@ score = infer.score_candles(
 
 The result contains symbol, risk_score, decision_time, model_version, horizon_minutes, mode, status,
 calibration_status and approval_status. risk_score is uncalibrated; replay does not approve an artifact for live use.
-The lower-level live-policy checks require an explicitly approved artifact and freshness limit; they do not
-implement a live service or define the team's still-pending alert/freshness policy.
+The released API serves historical replay. Operational alerts require a separate calibration,
+approval and freshness policy. [Model card](../../README.md#model-card)
 
 Demo rows may overlap training and the final period has prior exposure: neither is independent confirmation.
 Input datasets stay outside Git. Final automated checks cover the public contract and its negative cases.

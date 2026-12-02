@@ -30,7 +30,10 @@ REQUIRED_PATHS = (
 
 
 def load_config(path: str | Path = "config.yaml") -> dict:
-    """Load YAML and resolve configured paths relative to its containing directory."""
+    """Inputs: the path to the project's YAML configuration.
+    Outputs: the validated settings with file paths resolved against the YAML directory.
+    Why: training and serving use the same files regardless of their working directory.
+    """
     source = Path(path).resolve()
     try:
         cfg = yaml.safe_load(source.read_text(encoding="utf-8"))

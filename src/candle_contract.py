@@ -4,24 +4,40 @@ Outputs: validated return values or saved artifacts.
 Used by: orchestrator and adjacent module tests.
 Why: separate responsibilities and preserve forecasting chronology."""
 
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Protocol
 
 import joblib
 import numpy as np
 import pandas as pd
 
 
+class BinaryScorer(Protocol):
+    """Interface of a fitted model whose score columns follow its class order."""
+
+    @property
+    def classes_(self) -> Iterable[int]:
+        """Inputs: fitted estimator. Outputs: ordered labels. Why: locate class one."""
+        ...
+
+    def predict_proba(self, rows: pd.DataFrame, /) -> np.ndarray:
+        """Inputs: predictor rows. Outputs: class scores. Why: preserve class order."""
+        ...
+
+
 def _numeric_open(values: pd.Series, unit: str, microseconds_above: float) -> pd.Series:
-    """Validate integer Binance timestamps and resolve their declared or inferred unit."""
+    """Inputs: numeric opening times, unit and microsecond threshold.
+    Outputs: UTC timestamps on the original index.
+    Why: Interpret millisecond and microsecond Binance data consistently."""
     if not np.isfinite(values).all() or not values.mod(1).eq(0).all():
         raise ValueError("Invalid numeric opening timestamp")
     if unit == "auto":
         median = values.abs().median()
-        unit = (
-            "us"
-            if median >= microseconds_above
-            else "ms" if median >= 100000000000.0 else None
-        )
+        if median >= microseconds_above:
+            unit = "us"
+        elif median >= 100000000000.0:
+            unit = "ms"
     if unit not in ("us", "ms"):
         raise ValueError("Timestamp unit must be us or ms")
     return pd.to_datetime(values, unit=unit, utc=True, errors="raise")
@@ -74,7 +90,7 @@ def normalize_candles(
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Inputs: frame, symbol, unit, allowed_symbols, microseconds_above.
     Outputs: Single-asset UTC frame and validity mask; order/duplicate/schema errors raise.
-    Why: One pipeline responsibility."""
+    Why: Identify incomplete or inconsistent candles before extracting predictors."""
     d = frame.copy().reset_index(drop=True)
     required = ["open_time", "open", "high", "low", "close", "volume", "trades"]
     if any((c not in d for c in required)):
@@ -92,8 +108,11 @@ def normalize_candles(
         raise ValueError("Duplicate or unordered opening times")
     for c in ["open", "high", "low", "close", "volume", "trades"]:
         d[c] = pd.to_numeric(d[c], errors="raise")
+    finite_rows = np.isfinite(
+        d[["open", "high", "low", "close", "volume", "trades"]]
+    ).all(axis=1)
     valid = (
-        np.isfinite(d[["open", "high", "low", "close", "volume", "trades"]]).all(axis=1)
+        pd.Series(finite_rows, index=d.index)
         & d[["open", "high", "low", "close"]].gt(0).all(axis=1)
         & d[["volume", "trades"]].ge(0).all(axis=1)
         & d.trades.mod(1).eq(0)
@@ -113,11 +132,11 @@ def past_features(
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Inputs: d, input_candles, return_windows, rv_windows, activity_short, frequency.
     Outputs: Past-only numeric predictors and a consecutive-window validity mask.
-    Why: One pipeline responsibility."""
+    Why: Use only completed candles and exclude windows that cross missing minutes."""
     if d.symbol.isna().any() or d.symbol.nunique() != 1:
         raise ValueError("Features require one asset")
     f = pd.DataFrame(index=d.index)
-    logc = np.log(d.close)
+    logc = pd.Series(np.log(d.close), index=d.index)
     r = logc.diff()
     for k in return_windows:
         f[f"return_{k}"] = logc - logc.shift(k)
@@ -202,8 +221,10 @@ def _raw_prediction_row(frame: pd.DataFrame, settings: dict) -> pd.DataFrame:
     return row
 
 
-def _risk_score(model: object, row: pd.DataFrame) -> float:
-    """Require the saved binary class order and a finite probability-shaped risk score."""
+def _risk_score(model: BinaryScorer, row: pd.DataFrame) -> float:
+    """Inputs: the fitted scorer and one feature row.
+    Outputs: a finite risk score between zero and one.
+    Why: Ensure the selected score belongs to the high-volatility class."""
     if list(model.classes_) != [0, 1]:
         raise ValueError("Unexpected class mapping")
     score = float(model.predict_proba(row)[0, 1])

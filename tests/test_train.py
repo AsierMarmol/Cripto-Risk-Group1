@@ -5,6 +5,8 @@ Training returns a fitted pipeline that predicts; the same data and seed give th
 the recipe passed in is never fitted; empty, misaligned or single-class data raise clear errors.
 """
 
+from typing import cast
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -52,7 +54,8 @@ def test_unit_build_estimator_uses_type_params_and_seed():
     """Unit test: build_estimator uses type params and seed."""
     model = build_estimator(LOGISTIC)
     assert isinstance(model, LogisticRegression)
-    assert model.max_iter == 200 and model.random_state == 0
+    settings = model.get_params(deep=False)
+    assert settings["max_iter"] == 200 and settings["random_state"] == 0
     assert isinstance(build_estimator(BOOSTING), HistGradientBoostingClassifier)
 
 
@@ -61,7 +64,8 @@ def test_unit_build_estimator_accepts_missing_params():
     model = build_estimator(
         {"model_type": "logistic_regression", "random_state": 1, "params": None}
     )
-    assert model.random_state == 1
+    assert isinstance(model, LogisticRegression)
+    assert model.get_params(deep=False)["random_state"] == 1
 
 
 def test_unit_build_estimator_rejects_unknown_types():
@@ -101,7 +105,8 @@ def test_unit_train_rejects_bad_training_data():
     """Unit test: train rejects bad training data."""
     x, y = _toy()
     with pytest.raises(TypeError, match="must be a DataFrame"):
-        train_model(x.to_numpy(), y, _recipe(), LOGISTIC)
+        # An array deliberately exercises the DataFrame-only training contract.
+        train_model(cast(pd.DataFrame, x.to_numpy()), y, _recipe(), LOGISTIC)
     with pytest.raises(ValueError, match="no rows"):
         train_model(x.iloc[0:0], y.iloc[0:0], _recipe(), LOGISTIC)
     with pytest.raises(ValueError, match="rows but y_train has"):

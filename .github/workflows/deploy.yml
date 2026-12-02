@@ -119,9 +119,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - name: Check out the smoke test for this workflow run
+        uses: actions/checkout@v6
         with:
-          ref: ${{ needs.guard.outputs.commit }}
+          # A manual rollback uses the verifier from main, even when the target image is older.
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Check Render settings

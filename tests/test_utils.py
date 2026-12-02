@@ -6,6 +6,7 @@ CSV, JSON and model files round-trip; missing folders are created; bad paths rai
 
 import hashlib
 import json
+from typing import cast
 
 import pandas as pd
 import pytest
@@ -65,9 +66,9 @@ def test_unit_csv_round_trip_keeps_known_values(tmp_path):
 
 
 def test_unit_write_csv_rejects_non_dataframes(tmp_path):
-    """Unit test: write_csv rejects non dataframes."""
+    """Pass a list through the typed API to exercise its runtime DataFrame check."""
     with pytest.raises(TypeError, match="expects a DataFrame"):
-        write_csv([1, 2], tmp_path / "out.csv")
+        write_csv(cast(pd.DataFrame, [1, 2]), tmp_path / "out.csv")
 
 
 def test_unit_write_json_writes_readable_json(tmp_path):
@@ -82,9 +83,9 @@ def test_unit_write_json_writes_readable_json(tmp_path):
 
 
 def test_unit_write_json_rejects_non_dicts(tmp_path):
-    """Unit test: write_json rejects non dicts."""
+    """Pass a list through the typed API to exercise its runtime dictionary check."""
     with pytest.raises(TypeError, match="expects a dict"):
-        write_json([1], tmp_path / "m.json")
+        write_json(cast(dict, [1]), tmp_path / "m.json")
 
 
 def test_unit_file_sha256_matches_hashlib_on_small_and_multi_chunk_files(tmp_path):

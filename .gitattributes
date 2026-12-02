@@ -1,3 +1,8 @@
 # DVC fingerprints these tracked training inputs byte for byte.
 /src/*.py text eol=lf
+/scripts/reproduce_pipeline.py text eol=lf
+/conda-lock.yml text eol=lf
 /config.yaml text eol=lf
+
+# The forward report fingerprints the committed study lock.
+/docs/forward_evaluation_lock.json text eol=lf

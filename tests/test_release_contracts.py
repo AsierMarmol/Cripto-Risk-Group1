@@ -99,9 +99,10 @@ def test_integration_raw_reload_accepts_units_and_rejects_invalid_requests(cfg):
     before = window.copy(deep=True)
     decision = window.open_time.iloc[-1] + pd.Timedelta(minutes=1)
     original = infer.score_candles(window, report["artifact"], decision)
+    timestamp_ns = pd.DatetimeIndex(window["open_time"]).as_unit("ns").astype("int64")
     for unit, divisor in [("us", 1000), ("ms", 1_000_000)]:
         encoded = window.copy()
-        encoded["open_time"] = encoded.open_time.map(lambda time: time.value // divisor)
+        encoded["open_time"] = timestamp_ns // divisor
         assert (
             infer.score_candles(encoded, report["artifact"], decision, unit=unit)
             == original

@@ -126,19 +126,22 @@ def test_invalid_tracking_config_never_starts_sdk(options, sdk):
     assert sdk.mock_calls == []
 
 
-def test_lineage_reads_the_pointers_at_the_training_commit(tmp_path):
+def commit_btc_pointer(repo_root, output_path, digest):
+    """Create one committed BTC pointer and return its revision."""
+
     def git(*args):
         return subprocess.check_output(
-            ["git", "-C", str(tmp_path), *args], text=True
+            ["git", "-C", str(repo_root), *args], text=True
         ).strip()
 
     git("init", "-q")
-    assets = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
-    raw = tmp_path / "data/raw"
+    raw = repo_root / "data/raw"
     raw.mkdir(parents=True)
     pointer = raw / "BTCUSDT.dvc"
-    expected = "a" * 32 + ".dir"
-    pointer.write_text(yaml.safe_dump({"outs": [{"path": "BTCUSDT", "md5": expected}]}))
+    pointer.write_text(
+        yaml.safe_dump({"outs": [{"path": output_path, "md5": digest}]}),
+        encoding="utf-8",
+    )
     git("add", "data/raw/BTCUSDT.dvc")
     git(
         "-c",
@@ -149,8 +152,14 @@ def test_lineage_reads_the_pointers_at_the_training_commit(tmp_path):
         "-qm",
         "Synthetic pointer",
     )
-    head = git("rev-parse", "HEAD")
-    pointer.write_text("changed after commit")
+    return git("rev-parse", "HEAD")
+
+
+def test_lineage_reads_the_pointers_at_the_training_commit(tmp_path):
+    assets = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
+    expected = "a" * 32 + ".dir"
+    head = commit_btc_pointer(tmp_path, "BTCUSDT", expected)
+    (tmp_path / "data/raw/BTCUSDT.dvc").write_text("changed after commit")
     lineage = tracking.run_lineage(assets, tmp_path)
     assert lineage["git_commit"] == head
     assert lineage["raw_data_md5"] == {
@@ -158,3 +167,16 @@ def test_lineage_reads_the_pointers_at_the_training_commit(tmp_path):
         "ETHUSDT": None,
         "SOLUSDT": None,
     }
+
+
+@pytest.mark.parametrize(
+    "output_path,digest",
+    [
+        pytest.param("BTCUSDT", "g" * 32 + ".dir", id="non-hex-digest"),
+        pytest.param("ETHUSDT", "a" * 32 + ".dir", id="wrong-asset"),
+    ],
+)
+def test_lineage_rejects_invalid_committed_pointer(tmp_path, output_path, digest):
+    commit_btc_pointer(tmp_path, output_path, digest)
+    with pytest.raises(ValueError, match="^Invalid DVC pointer for BTCUSDT$"):
+        tracking.run_lineage(["BTCUSDT"], tmp_path)

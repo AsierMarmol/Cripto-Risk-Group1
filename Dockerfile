@@ -16,8 +16,9 @@ RUN conda create -p /opt/lock-tool -c conda-forge --override-channels -y conda-l
     /opt/lock-tool/bin/conda-lock install -p /opt/conda/envs/crypto /tmp/conda-lock.yml
 
 # Keep these packages and everything they depend on, at the locked versions.
-# Notebook, test, tracking and DVC tools stay out of the serving image.
-ARG RUNTIME_ROOTS="python pandas numpy scikit-learn joblib pyyaml fastapi uvicorn pydantic"
+# wandb uploads inference batches when monitoring is switched on (src/monitoring.py).
+# Notebook, test and DVC tools stay out of the serving image.
+ARG RUNTIME_ROOTS="python pandas numpy scikit-learn joblib pyyaml fastapi uvicorn pydantic wandb"
 RUN /opt/conda/envs/crypto/bin/python - <<'EOF' > /tmp/unneeded.txt
 import glob
 import json
@@ -79,7 +80,8 @@ LABEL org.opencontainers.image.title="crypto-volatility-api" \
 USER app
 
 # Fail the build, not the deployment, if the trimmed environment cannot serve this model
-RUN python -c "import src.api as api; api.load_bundle(api.load_config(api.CONFIG_PATH)['paths']['model'])"
+# or cannot load the W&B client that inference monitoring uses
+RUN python -c "import wandb, src.api as api; api.load_bundle(api.load_config(api.CONFIG_PATH)['paths']['model'])"
 
 EXPOSE 8000
 

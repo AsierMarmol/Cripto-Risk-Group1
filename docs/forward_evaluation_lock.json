@@ -1,0 +1,22 @@
+{
+  "artifact": "asiermarmol-ie-university/crypto-volatility/crypto-volatility-model:v1",
+  "model_sha256": "1d475897808231776ad745bbd7d72bcc725a1ff969c91cb6ddc99502c099c17f",
+  "training_commit": "45601b17df0117bea8bee51ecd5675d55a3c34fb",
+  "training_run": "https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649",
+  "release_tag": "v2.0.0",
+  "release_commit": "161405532e0fa999414c36b76292b7ee1c321206",
+  "selection_review": "https://github.com/AsierMarmol/Cripto-Risk-Group1/pull/34#pullrequestreview-6148897638",
+  "label_cutoffs": {
+    "BTCUSDT": 0.003477156663000123,
+    "ETHUSDT": 0.005454157646603791,
+    "SOLUSDT": 0.0059197700917607635
+  },
+  "start_inclusive": "2026-10-01T00:00:00Z",
+  "cutoff_exclusive": "2026-12-01T14:16:00Z",
+  "manifest_sha256": "f8573e79466c4611a88d1e973c81dd5f4da9ebc398685d4dee2d357f3cbf0190",
+  "decision_rule": "At each UTC minute d, use 60 consecutive completed candles opening from d-60 through d-1. Include only decisions within the study with all 15 future candles opening from d through d+14. September is context only.",
+  "label_rule": "Positive if the square root of the sum of the next 15 squared one-minute log returns strictly exceeds the asset's stored training cutoff.",
+  "benchmark": "rv_60c_59r",
+  "comparison": "Calculate average precision for v1 and the trailing-volatility benchmark on identical eligible rows for each asset. The primary comparison is the difference between their equal-weight mean APs across all three assets. Report relative improvement over benchmark as a secondary result.",
+  "unevaluable": "Report missing outcomes and exclusions. Withhold the three-asset comparison if any asset has no eligible positives; relative improvement is undefined for a zero benchmark."
+}
