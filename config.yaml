@@ -124,7 +124,7 @@ training:
   random_state: 42
   params:
     max_iter: 100
-    max_leaf_nodes: 31
+    max_leaf_nodes: 15
     learning_rate: 0.1
     min_samples_leaf: 100
     early_stopping: false
@@ -161,5 +161,5 @@ wandb:
   project: crypto-volatility
   model_artifact_name: crypto-volatility-model
   job_type: training-pipeline
-  name: 01-hgb-baseline
-  tags: [baseline, hist-gradient-boosting, uncalibrated]
+  name: 02-hgb-15-leaves
+  tags: [candidate, hist-gradient-boosting, uncalibrated]

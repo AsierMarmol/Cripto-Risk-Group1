@@ -1,0 +1,75 @@
+name: Compare the 15-leaf HGB candidate
+on:
+  push:
+    branches: [feature/hgb-15-leaves]
+    paths: [config.yaml, .github/workflows/hgb-15-leaves.yml]
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@v5
+        with:
+          path: ~/conda_pkgs_dir
+          key: conda-${{ runner.os }}-${{ hashFiles('conda-lock.yml') }}
+
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: 25.9.1-0
+          auto-activate-base: true
+          activate-environment: ""
+          conda-remove-defaults: "true"
+          pkgs-dirs: ~/conda_pkgs_dir
+
+      - name: Install the pinned Linux environment
+        run: |
+          conda create -n lock-tool -c conda-forge --override-channels -y conda-lock=4.1.0
+          conda run -n lock-tool conda-lock install --name crypto conda-lock.yml
+
+      - name: Pull only the original training inventory
+        env:
+          DAGSHUB_USER: ${{ vars.DAGSHUB_USER }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          conda activate crypto
+          dvc remote modify dagshub --local auth basic
+          dvc remote modify dagshub --local user "$DAGSHUB_USER"
+          dvc remote modify dagshub --local password "$DAGSHUB_TOKEN"
+          for attempt in 1 2 3; do
+            if dvc pull -j 2 data/raw/{BTCUSDT,ETHUSDT,SOLUSDT}.dvc; then break; fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep 10
+          done
+          test "$(find data/raw -name '*.csv' | wc -l)" -eq 54
+
+      - name: Train and track the 15-leaf candidate
+        env:
+          WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
+          WANDB_ENTITY: ${{ vars.WANDB_ENTITY || 'asiermarmol-ie-university' }}
+          WANDB_MODE: online
+        run: |
+          conda activate crypto
+          test -n "$WANDB_API_KEY"
+          test "$WANDB_ENTITY" = asiermarmol-ie-university
+          dvc repro --force
+          sha256sum models/model.joblib reports/metrics.json
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hgb-15-leaves-evidence
+          path: |
+            reports/metrics.json
+            dvc.lock
+            logs/pipeline.log
+          retention-days: 30
