@@ -7,9 +7,11 @@
 # A failed quality gate stops the stage: no model is saved and dvc.lock is not updated
 stages:
   pipeline:
-    cmd: python -m src.main
+    cmd: python -m scripts.reproduce_pipeline
     deps:
       - src
+      - scripts/reproduce_pipeline.py
+      - conda-lock.yml
       - config.yaml
       - data/raw/BTCUSDT
       - data/raw/ETHUSDT

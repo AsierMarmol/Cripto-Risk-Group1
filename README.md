@@ -127,7 +127,7 @@ After `dvc pull`, run the whole pipeline through DVC:
 dvc repro
 ```
 
-It runs `python -m src.main` when the code, settings or data change. Commit the updated `dvc.lock` with the change that caused it. A failed gate stops the stage before it publishes a new model.
+DVC starts `src.main` through `scripts.reproduce_pipeline`. The launcher fixes the training thread counts and, on Linux x86-64, the numerical routines used for price logarithms. This matters because near-equal volatility scores can change rank in the last decimal places and the fitted model stores its thread count. To reproduce the committed output checksums, use the locked Linux environment and `dvc repro`. Commit the updated `dvc.lock` with the change that caused it. A failed gate stops the stage before it publishes a new model.
 
 `python -m src.main` uses the repository configuration. A successful gate returns exit code 0 and saves `models/model.joblib`, clean candles, the pre-test selection record, predictions and metrics. A failed gate returns 1, logs the decision and writes `reports/metrics.json` with `artifact: null`. Previous outputs may still exist. Read the current report before loading a model. Logs append to `logs/pipeline.log`.
 
