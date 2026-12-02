@@ -2,7 +2,7 @@
 
 - `crypto_volatility_ml.ipynb`: the frozen standalone ML reference. It loads the 54 raw files itself, compares
   three predeclared model families on validation, locks the selection, records the final period and verifies
-  raw-candle reload. Its cells are unchanged from the agreed reference; only outputs are refreshed.
+  raw-candle reload. The repository preserves its source and clears cell outputs before publication.
 - `volatility_model.ipynb`: the modular workflow. It runs `python -m src.main`, summarises data, per-asset/macro AP
   and the validation gate, reloads the saved candidate in a fresh process (no training) for raw-candle inference,
   demonstrates input rejection and compares its results with the standalone outputs when they exist.
@@ -12,16 +12,31 @@ the production pipeline ports final choices and does not tune on the final evalu
 
 ## Running
 
-Use the team kernel (`crypto-volatility-mlops`, Python 3.12) with its working directory at the repository root;
-do not modify `sys.path`. Set `ML_RAW_DIR` to an existing raw-data root before starting Jupyter if the CSVs are not
-in `data/raw/`. `ML_PROJECT_DIR` may select the standalone notebook's project root.
-Run the standalone notebook first if the modular comparison is wanted; otherwise that section reports "unavailable".
-The standalone setup note (pip/`requirements.txt`, Python 3.14) predates the team environment; follow this README.
+Set up the Python 3.12 Conda environment and restore the 54 monthly Binance CSVs. The standalone
+notebook's archived setup note refers to a different project layout. Use this repository's
+`environment.yml` or Linux lock. [Environment setup](../README.md#setup) · [DVC data access](../README.md#get-the-data)
+
+Run the modular notebook with the repository root as the kernel working directory so it can import
+`src`. For an interactive run in VS Code, open the repository folder, select the project kernel and
+check `Path.cwd()` before running the first cell. For headless execution, run the following from the
+repository root in the active environment. It uses Jupyter's notebook client and leaves the tracked notebook untouched.
+
+```sh
+python -m ipykernel install --user --name crypto-volatility-mlops
+python -c "from pathlib import Path; import nbformat; from nbclient import NotebookClient; n = nbformat.read('notebooks/volatility_model.ipynb', as_version=4); NotebookClient(n, kernel_name='crypto-volatility-mlops', timeout=None).execute(cwd=str(Path.cwd()))"
+```
+
+For comparison with the standalone research run, run the same command with
+`notebooks/crypto_volatility_ml.ipynb` first. The modular notebook can run on its own and reports
+an unavailable comparison when the standalone outputs are absent. If using a separate archive
+folder, set `ML_RAW_DIR` in the shell before starting either notebook. `ML_PROJECT_DIR` selects
+the standalone notebook's project root. For a local modular run without W&B credentials, set
+`WANDB_MODE=disabled` as described in the [configuration instructions](../README.md#configuration-and-secrets).
 
 Generated files stay out of Git: the modular notebook writes `data/processed/`, `models/` and `reports/`;
 the standalone notebook writes `results/metrics/` and `results/model/`. Load joblib files only from trusted runs.
-The modular source now reads config.yaml and reloads models/model.joblib after a passing gate. Published cell outputs below record the earlier run.
-Committed outputs replace local folders with `<repo>` and `<ML_RAW_DIR>`.
+The modular workflow reads `config.yaml` and reloads `models/model.joblib` after a passing gate.
+The measurements below are historical execution records.
 
 ## Recorded execution — 10 November 2026
 
@@ -57,7 +72,7 @@ Validation macro AP was 0.514824 (benchmark 0.408660; required 0.490392); final-
 microsecond/millisecond parity; all seven malformed demonstration requests were rejected.
 The final corrections add automated public-interface/input-rejection checks and reject missing asset values within
 a raw window. The notebook demos are a small sample, not the entire automated regression suite.
-Committed outputs and the diagnostic figure record Selin's macOS run; they are not relabelled as Windows outputs.
+The committed diagnostic figure records Selin's macOS run. Both notebooks contain zero saved cell outputs.
 Source-code release review remains separate from model approval, calibration and later deployment work.
 
 Both frozen notebooks were re-executed from clean kernels after the grading refactors on 10 November 2026.
