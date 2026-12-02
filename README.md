@@ -51,10 +51,10 @@ Confirm participants, rates, case selection and the start date before timing. On
 
 The classroom API serves an uncalibrated risk score for historical replay. The live health endpoint identifies its commit and model. [Render health](https://cripto-risk-group1.onrender.com/health) · [Released model training run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [DVC storage](https://dagshub.com/AsierMarmol/cripto-risk-group1) · [GitHub releases](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases)
 
-From the repository root, run the live smoke test for `v2.0.0`. It checks the deployed version and submits the committed BTC example.
+From the repository root, run the live smoke test for `v2.0.1`. It checks the deployed version and submits the committed BTC example.
 
 ```sh
-python scripts/smoke_test.py --url https://cripto-risk-group1.onrender.com --expect-commit 161405532e0fa999414c36b76292b7ee1c321206 --expect-model-version crypto-volatility-model:v1 --timeout 180
+python scripts/smoke_test.py --url https://cripto-risk-group1.onrender.com --expect-commit 53aac7c7903e588ed9554a224be2a81c86ff13d7 --expect-model-version crypto-volatility-model:v1 --timeout 180
 ```
 
 ## Quick start
@@ -187,6 +187,7 @@ Monitoring is off unless `WANDB_MODE` is `online` or `offline`. It stays off in 
 | `WANDB_MODE` | `online` |
 | `WANDB_ENTITY` | `asiermarmol-ie-university` |
 | `WANDB_API_KEY` | The team's W&B key, entered as a secret value in Render only |
+| `SSL_CERT_FILE` | `/opt/conda/envs/crypto/ssl/cacert.pem`, the CA bundle used by the W&B uploader in the `v2.0.1` image |
 
 The project comes from `wandb.project` in `config.yaml`. With `online` but no key, the service logs a warning and serves without monitoring. A successful upload logs `Inference upload complete: 20 prediction records`. A failed one logs `Inference upload FAILED` with the count and error, and those records are not retried. In online mode each batch run also records the served model artifact as its input, which links the table to the model's training run.
 
@@ -229,8 +230,8 @@ Follow the [final delivery checklist](docs/DELIVERY_CHECKLIST.md) for graded cri
    - **Image.** Resolve `prod` once with the release downloader, verify the artifact checksum, and keep the returned `MODEL_VERSION`. Embed that model and the tag's commit SHA in the image. Start the image locally and run the smoke test against `/health` and a valid 60-candle `/predict` request. Publish this same tested image to GHCR only if the commit, model version and prediction checks pass.
    - **Live service.** Deploy the published image tag to Render. Compare the live `/health` fields `git_commit` and `model_version` with the release SHA and the concrete version captured during the build. Smoke-test `/predict` again and record the deployment run, image tag and observed values.
 2. **Compare the candidate.** Make one documented configuration change. Use the same data, chronological splits, training-only label thresholds and 1.20× benchmark rule. Record both W&B run links, per-asset and mean validation AP, and the selection reason. If the evidence supports promotion, assign `prod` to the selected version and release it through the reviewed workflow. If the baseline remains selected, document that decision. Rehearse recovery once two tested application images exist, even if they contain the same model.
-3. **Verify recovery when two approved images exist.** Move `prod` to the baseline artifact and redeploy its existing image tag. Then move `prod` back to the selected artifact and redeploy its image tag. At each step, record the reason, date, Actions run, observed commit and model version from live `/health`, and the result of a sample prediction. Changing the alias alone leaves the running image in place.
-4. **Trace live predictions.** Submit valid 60-candle windows to `/predict` until the monitoring buffer has received at least 20 prediction records. Capture the `x-correlation-id` response header. For a sampled request, match its ID to the model version in the W&B `inference_logs` table and to the HTTP status and latency in Render logs. If records are missing, document the gap. Link the verified trace, recovery record and team video here.
+3. **Rehearse release recovery.** On 2 December 2026 the team rolled back to `v2.0.0` (`1614055`) and restored `v2.0.1` (`53aac7c`). Both published images served model `v1` and passed the live health and sample prediction checks. The record includes the two image digests, Actions runs and observed commit for each deployment. [Recovery record](docs/evidence/release-recovery.md)
+4. **Trace live predictions.** The API returned 20 successful responses for fresh Binance replay windows. All 20 correlation IDs appeared across two W&B runs. A sampled BTC request matched the client receipt, W&B model version and Render log, which recorded HTTP 200 in 95.2 ms. [Prediction trace and training data lineage](docs/evidence/monitoring-trace.md)
 
 ## Model card
 
@@ -301,6 +302,7 @@ Asier owns config, logging, quality gate, tracking, CD and release recovery. Gab
 
 ## Changelog
 
+- **2 December 2026 — `v2.0.1` added prediction monitoring.** Render serves the selected model `crypto-volatility-model:v1` and uploads buffered prediction records to W&B. The team restored this release after testing the rollback to `v2.0.0`. [GitHub release](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases/tag/v2.0.1) · [Deployment workflow run](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46937559985)
 - **2 December 2026 — `v2.0.0` deployed to Render.** Image `ghcr.io/asiermarmol/cripto-risk-group1:2.0.0` serves `crypto-volatility-model:v1`. The automated release check received HTTP 200 from both `GET /health` and a sample BTC `POST /predict`. Both responses identified commit `161405532e0fa999414c36b76292b7ee1c321206` and model `v1`. [GitHub release](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases/tag/v2.0.0) · [Deployment evidence](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46733331756/job/143131275070)
 - `v1.0.0` records the first source release. The first-deliverable evidence and original five-person assignments remain in its history.
 - PR #18 addressed business and inference feedback. PR #20 introduced the Linux dependency lock.
