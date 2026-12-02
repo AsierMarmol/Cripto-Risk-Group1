@@ -42,12 +42,12 @@ stages:
       size: 218404122
     - path: models/model.joblib
       hash: md5
-      md5: 6bff21617c7a76f1c279cdc49b2d4e73
-      size: 400668
+      md5: 0133cc52767eaac83b8f2b1beddfd1cf
+      size: 400751
     - path: reports/metrics.json
       hash: md5
-      md5: 5ae9c42e1ff14c680a03df7d5d5d2754
-      size: 13770
+      md5: 6c63a1070f37e5fa48b91a0f09571bad
+      size: 13861
     - path: reports/predictions.csv
       hash: md5
       md5: d6fe01dab6bc9fb647c98c99e75abd73
