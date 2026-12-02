@@ -34,7 +34,7 @@ Decisions: squash reviewed feature/* PRs into dev; use a reviewed dev-to-main me
 The first-deliverable team reused member branches across milestones.
 Decisions: PRs #10–#13 merged into dev; Selin approved #13; dev d1ae374 reverified; PR #15 merged the first source release from dev into main (b3f4a2c).
 First-deliverable snapshot: 150 tests passed; branch coverage99.29%, Pylint9.75, complexityA/max10; actual scores/rows in README; gate pass never approves live use.
-Regenerate conda-lock.yml after dependency changes to environment.yml. Recreate the local environment before A2.
+After changing dependencies in `environment.yml`, regenerate `conda-lock.yml` and recreate the local environment before tracking training runs in W&B.
 
 ## CI/CD ownership and review
 Asier owns configuration, logging, the gate, W&B tracking and registry, CD and release recovery. Gabriel owns the environment, DVC, serving and prediction tracing, Docker, CI and live checks. Review each other's PRs. A gate pass permits saving an uncalibrated candidate. Registry promotion requires a separate review. Record the comparison, recovery and tracing evidence in the [release checklist](README.md#releases-and-rollback).

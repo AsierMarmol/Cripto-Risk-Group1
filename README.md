@@ -127,7 +127,7 @@ After `dvc pull`, run the whole pipeline through DVC:
 dvc repro
 ```
 
-It runs `python -m src.main` when the code, settings or data change. Commit the updated `dvc.lock` with the change that caused it. A failed gate stops the stage before it publishes a new model.
+DVC starts `src.main` through `scripts.reproduce_pipeline`. The launcher fixes the training thread counts and, on Linux x86-64, the numerical routines used for price logarithms. This matters because near-equal volatility scores can change rank in the last decimal places and the fitted model stores its thread count. To reproduce the committed output checksums, use the locked Linux environment and `dvc repro`. Commit the updated `dvc.lock` with the change that caused it. A failed gate stops the stage before it publishes a new model.
 
 `python -m src.main` uses the repository configuration. A successful gate returns exit code 0 and saves `models/model.joblib`, clean candles, the pre-test selection record, predictions and metrics. A failed gate returns 1, logs the decision and writes `reports/metrics.json` with `artifact: null`. Previous outputs may still exist. Read the current report before loading a model. Logs append to `logs/pipeline.log`.
 
@@ -224,7 +224,7 @@ Histogram Gradient Boosting uses BTC, ETH and SOL data. The training period is A
 | SOLUSDT | 0.502448 | 0.384659 | 0.422982 | 0.314534 |
 | Equal-weight mean | 0.514824 | 0.408660 | 0.414614 | 0.300345 |
 
-The final period has prior analytical exposure. The score is uncalibrated. Time savings, operational limits and independent future confirmation remain open. [Calibration review](https://github.com/AsierMarmol/Cripto-Risk-Group1/issues/19)
+The final period has prior analytical exposure. The team closed the calibration review with insufficient evidence to interpret the score as a probability. The score remains uncalibrated for historical replay. Reopen the study before displaying probabilities or using the score for operational alerts. Time savings, operational limits and performance in future markets still need independent evidence. [Calibration review](https://github.com/AsierMarmol/Cripto-Risk-Group1/issues/19)
 
 ### Linux release model decision · 2 December 2026
 
@@ -283,5 +283,5 @@ Asier owns config, logging, quality gate, tracking, CD and release recovery. Gab
 - **2 December 2026 — `v2.0.0` deployed to Render.** Image `ghcr.io/asiermarmol/cripto-risk-group1:2.0.0` serves `crypto-volatility-model:v1`. The automated release check received HTTP 200 from both `GET /health` and a sample BTC `POST /predict`. Both responses identified commit `161405532e0fa999414c36b76292b7ee1c321206` and model `v1`. [GitHub release](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases/tag/v2.0.0) · [Deployment evidence](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46733331756/job/143131275070)
 - `v1.0.0` records the first source release. The first-deliverable evidence and original five-person assignments remain in its history.
 - PR #18 addressed business and inference feedback. PR #20 introduced the Linux dependency lock.
-- A1 moves runtime settings to YAML, adds persistent logs and prevents failed runs from publishing a new model.
-- A2 recorded the earlier `v0` baseline at Git revision `d3594d9`. Its validation macro AP was 0.514824 against a 0.490392 gate. The run fingerprint covered 54 input files before the asset DVC pointers were available. [Original baseline experiment](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/gm3aepnl)
+- The pipeline moved runtime settings to YAML, added persistent logs and began blocking model publication when a run fails its quality gate.
+- The first W&B tracking run recorded the `v0` baseline at Git revision `d3594d9`. Its validation macro AP was 0.514824 against a 0.490392 gate. The run fingerprint covered 54 input files before the asset DVC pointers were available. [Original baseline experiment](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/gm3aepnl)

@@ -1,6 +1,6 @@
 ## What changed
 
-<!-- Describe this milestone and its assigned files. -->
+<!-- Use the full task name in the title, description and review messages. Name the files that changed. -->
 
 ## Why
 

@@ -94,6 +94,7 @@ jobs:
       - name: Run the pipeline and its quality gate
         run: |
           conda activate crypto
+          LC_ALL=C lscpu | grep -E '^CPU\(s\):|^Model name:'
           dvc repro
 
       - name: Write the gate result to the run summary
