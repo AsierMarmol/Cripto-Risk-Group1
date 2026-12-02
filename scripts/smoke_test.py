@@ -77,7 +77,8 @@ def wait_until_healthy(
 ) -> dict:
     """Inputs: base_url, optional expected values, timeout and interval in seconds.
     Outputs: the /health body once it is 200 with the expected values, or SmokeTestError.
-    Why: a sleeping service needs time to wake up and an old release may still answer."""
+    Why: a sleeping service needs time to wake up and an old release may still answer.
+    """
     deadline = time.monotonic() + timeout
     while True:
         remaining = max(1.0, deadline - time.monotonic())
@@ -111,8 +112,11 @@ def check_prediction(
     if mismatch:
         raise SmokeTestError(f"/predict release mismatch: {mismatch}")
     score = body.get("risk_score")
-    is_number = isinstance(score, (int, float)) and not isinstance(score, bool)
-    if not is_number or not 0 <= score <= 1:
+    if (
+        isinstance(score, bool)
+        or not isinstance(score, (int, float))
+        or not 0 <= score <= 1
+    ):
         raise SmokeTestError(f"risk_score must be a number from 0 to 1, got {score!r}")
     logger.info("/predict returned 200: %s", body)
     return float(score)
@@ -136,8 +140,12 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
         default="",
         help="model_version that /health and /predict must report, e.g. crypto-volatility-model:v3",
     )
-    parser.add_argument("--timeout", type=float, default=120, help="Seconds to wait for /health")
-    parser.add_argument("--interval", type=float, default=5, help="Seconds between /health checks")
+    parser.add_argument(
+        "--timeout", type=float, default=120, help="Seconds to wait for /health"
+    )
+    parser.add_argument(
+        "--interval", type=float, default=5, help="Seconds between /health checks"
+    )
     return parser.parse_args(arguments)
 
 
@@ -150,7 +158,11 @@ def main(arguments: list[str] | None = None) -> int:
     base_url = args.url.rstrip("/")
     try:
         wait_until_healthy(
-            base_url, args.expect_commit, args.expect_model_version, args.timeout, args.interval
+            base_url,
+            args.expect_commit,
+            args.expect_model_version,
+            args.timeout,
+            args.interval,
         )
         check_prediction(base_url, args.expect_commit, args.expect_model_version)
     except (SmokeTestError, OSError, ValueError) as error:

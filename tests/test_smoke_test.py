@@ -23,6 +23,7 @@ def run_smoke(monkeypatch, prediction, flags):
             assert payload is None
             return 200, RELEASE
         assert url == "http://service/predict"
+        assert payload is not None
         assert payload["symbol"] == "BTCUSDT"
         return 200, prediction
 

@@ -408,11 +408,14 @@ def run_pipeline(cfg: dict) -> dict:
 
 
 def resolved_settings(
-    raw_dir: Path | None = None,
+    raw_dir: Path | str | None = None,
     output_root: Path | None = None,
     config_path: Path = DEFAULT_CONFIG,
 ) -> dict:
-    """Load settings for the CLI or notebook and apply optional local path overrides."""
+    """Inputs: optional raw-data and output paths, and the YAML configuration path.
+    Outputs: settings with resolved filesystem paths.
+    Why: the CLI and notebooks can run the same pipeline from different directories.
+    """
     cfg = load_config(config_path)
     if output_root is not None:
         base = Path(config_path).resolve().parent
@@ -425,7 +428,10 @@ def resolved_settings(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the configured pipeline and return its quality-gate exit status."""
+    """Inputs: optional CLI arguments including the YAML configuration path.
+    Outputs: exit code 0 for a passing run and 1 for a failure.
+    Why: the same entry point supplies pipeline evidence locally and in CI.
+    """
     parser = argparse.ArgumentParser(
         description="Train and evaluate the crypto volatility model"
     )

@@ -8,15 +8,20 @@ import logging
 
 import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
+
+from src import candle_contract
 
 logger = logging.getLogger(__name__)
 
 
 def _evaluation_arrays(
-    y_true: pd.Series, scores: pd.Series, groups: pd.Series
-) -> tuple:
-    """Check alignment, lengths and score finiteness before calculating any metric."""
+    y_true: ArrayLike, scores: ArrayLike, groups: ArrayLike
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Inputs: labels, scores and group identifiers on matching rows.
+    Outputs: aligned label, score and asset arrays.
+    Why: Reject invalid inputs before computing metrics."""
     supplied = [x for x in [y_true, scores, groups] if isinstance(x, pd.Series)]
     if supplied and any(not supplied[0].index.equals(x.index) for x in supplied[1:]):
         raise ValueError("Evaluation indices do not align")
@@ -35,10 +40,10 @@ def _evaluation_arrays(
 
 
 def evaluate_scores(
-    y_true: pd.Series, scores: pd.Series, groups: pd.Series
+    y_true: ArrayLike, scores: ArrayLike, groups: ArrayLike
 ) -> dict[str, float]:
     """Inputs: y_true, scores, groups.
-    Outputs: Equal-weight mean over supplied groups plus their individual AP; one-class groups raise.
+    Outputs: equal-weight group means and individual AP. Each group needs both classes.
     Why: Score any risk score (model probability or benchmark) against true labels."""
     labels, values, assets = _evaluation_arrays(y_true, scores, groups)
     per_asset = {}
@@ -65,22 +70,11 @@ def evaluate_scores(
 def _evaluate_group_model(
     model: object, x_eval: pd.DataFrame, y_eval: pd.Series, group_column: str
 ) -> dict[str, float]:
-    """Score a fitted pipeline's probabilities on unseen rows.
-
-    Args:
-        model: Fitted pipeline with ``predict_proba``.
-        x_eval: Inputs of the evaluation split (must include ``group_column``).
-        y_eval: True labels of the evaluation split.
-        group_column: Column that identifies the asset, for the macro average.
-
-    Returns:
-        The metrics of :func:`evaluate_scores` plus ``brier_score`` (calibration, lower is better).
-
-    Raises:
-        TypeError: ``model`` has no ``predict_proba`` method.
-        ValueError: ``group_column`` is missing from ``x_eval``.
-    """
-    if not callable(getattr(model, "predict_proba", None)):
+    """Inputs: a fitted probability model, evaluation rows, labels and asset column.
+    Outputs: macro and per-asset metrics plus the Brier score.
+    Why: Evaluate the risk ranking and score calibration on unseen rows."""
+    predict_proba = getattr(model, "predict_proba", None)
+    if not callable(predict_proba):
         raise TypeError(
             f"Model of type {type(model).__name__} has no predict_proba method"
         )
@@ -88,7 +82,7 @@ def _evaluate_group_model(
         raise ValueError(
             f"Group column '{group_column}' is missing from the evaluation data"
         )
-    probabilities = model.predict_proba(x_eval)[:, 1]
+    probabilities = np.asarray(predict_proba(x_eval))[:, 1]
     metrics = evaluate_scores(y_eval, probabilities, x_eval[group_column])
     metrics["brier_score"] = float(brier_score_loss(y_eval, probabilities))
     logger.info(
@@ -101,7 +95,7 @@ def _evaluate_group_model(
 
 
 def evaluate_model(
-    model: object,
+    model: candle_contract.BinaryScorer,
     X_eval: pd.DataFrame,
     y_eval: pd.Series,
     problem_type: str,
@@ -110,7 +104,7 @@ def evaluate_model(
 ) -> dict[str, float]:
     """Inputs: model, X_eval, y_eval, problem_type, group_column, expected_groups.
     Outputs: Macro/per-asset classification metrics; unsupported or non-evaluable data raise.
-    Why: Keep one tested pipeline responsibility."""
+    Why: Compare each asset on matched rows before averaging across assets."""
     if problem_type != "classification":
         raise ValueError("This project supports classification")
     if isinstance(y_eval, pd.Series) and (not X_eval.index.equals(y_eval.index)):

@@ -68,7 +68,7 @@ def test_unit_split_rejects_unsafe_settings(case):
     elif case == "misaligned":
         y.index = y.index + 1
     elif case == "naive":
-        frame.open_time = frame.open_time.dt.tz_localize(None)
+        frame["open_time"] = frame["open_time"].dt.tz_localize(None)
     elif case == "bad_horizon":
         kwargs["horizon"] = 0
     with pytest.raises((ValueError, TypeError)):
@@ -254,8 +254,9 @@ def test_integration_entrypoint_saves_gated_bundle(config_path, cfg, monkeypatch
         "trades",
     ]
     us, ms = window[columns].copy(), window[columns].copy()
-    us["open_time"] = us.open_time.map(lambda t: t.value // 1000)
-    ms["open_time"] = ms.open_time.map(lambda t: t.value // 1_000_000)
+    timestamps = pd.DatetimeIndex(window["open_time"])
+    us["open_time"] = timestamps.as_unit("us").astype("int64")
+    ms["open_time"] = timestamps.as_unit("ms").astype("int64")
     payload = settings["paths"]["metrics"].with_name("raw-reload-check.json")
     payload.write_text(
         json.dumps({"us": us.to_dict("records"), "ms": ms.to_dict("records")})

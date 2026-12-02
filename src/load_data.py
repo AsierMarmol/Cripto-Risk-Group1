@@ -30,9 +30,9 @@ def list_raw_files(raw_dir: Path, file_pattern: str) -> list[Path]:
     return files
 
 
-def symbol_from_filename(path: Path, symbol_regex: str) -> str:
+def symbol_from_filename(path: Path | str, symbol_regex: str) -> str:
     """Inputs: path, symbol_regex.
-    Outputs: the annotated return value or a validation error.
+    Outputs: the trading symbol captured by the pattern, or a validation error.
     Why: Read the trading pair from a raw file name."""
     name = Path(path).name
     match = re.match(symbol_regex, name)

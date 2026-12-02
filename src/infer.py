@@ -7,6 +7,7 @@ Why: separate responsibilities and preserve forecasting chronology."""
 import logging
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from src import candle_contract
@@ -17,33 +18,26 @@ PROBABILITY_COLUMN = "probability"
 
 
 def _run_feature_inference(model: object, x_new: pd.DataFrame) -> pd.DataFrame:
-    """Predict the class and the high-volatility probability for each new row.
-
-    Args:
-        model: Fitted pipeline with ``predict`` and ``predict_proba``.
-        x_new: New rows with the feature columns used in training.
-
-    Returns:
-        ``prediction`` and ``probability`` columns, indexed like ``x_new``.
-
-    Raises:
-        TypeError: ``x_new`` is not a DataFrame, or ``model`` cannot predict probabilities.
-        ValueError: ``x_new`` has no rows.
-    """
+    """Inputs: a fitted model and rows with the training feature columns.
+    Outputs: predicted class and uncalibrated score, indexed like the input.
+    Why: Keep each prediction aligned with the row it describes."""
     if not isinstance(x_new, pd.DataFrame):
         raise TypeError(f"x_new must be a DataFrame, got {type(x_new).__name__}")
     if x_new.empty:
         raise ValueError("No rows to predict")
-    if not all(
-        (callable(getattr(model, name, None)) for name in ("predict", "predict_proba"))
-    ):
+    predict = getattr(model, "predict", None)
+    predict_proba = getattr(model, "predict_proba", None)
+    if not callable(predict) or not callable(predict_proba):
         raise TypeError(
             f"Model of type {type(model).__name__} needs predict and predict_proba"
         )
+    labels = predict(x_new)
+    if not isinstance(labels, pd.Series):
+        labels = np.asarray(labels)
     predictions = pd.DataFrame(
         {
-            PREDICTION_COLUMN: model.predict(x_new).astype(int),
-            PROBABILITY_COLUMN: model.predict_proba(x_new)[:, 1],
+            PREDICTION_COLUMN: labels.astype(int),
+            PROBABILITY_COLUMN: np.asarray(predict_proba(x_new))[:, 1],
         },
         index=x_new.index,
     )
@@ -70,7 +64,9 @@ def score_candles(
 
 
 def run_inference(
-    model: object, X_infer: pd.DataFrame, include_proba: bool = False
+    model: candle_contract.BinaryScorer,
+    X_infer: pd.DataFrame,
+    include_proba: bool = False,
 ) -> pd.DataFrame:
     """Inputs: model, X_infer, include_proba.
     Outputs: Same-index prediction and optional probability (uncalibrated risk score).

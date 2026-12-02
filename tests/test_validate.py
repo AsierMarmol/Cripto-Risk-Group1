@@ -4,6 +4,8 @@ test_validate.py  [Tests for src/validate.py]
 Valid data passes; every broken rule raises an error that names it; the data is never modified.
 """
 
+from typing import cast
+
 import pandas as pd
 import pytest
 
@@ -23,9 +25,9 @@ def test_unit_validation_never_modifies_the_data(clean_df, columns, rules):
 
 
 def test_unit_rejects_non_dataframes(columns, rules):
-    """Unit test: rejects non dataframes."""
+    """Pass a list through the typed API to exercise its runtime DataFrame check."""
     with pytest.raises(TypeError, match="Expected a DataFrame"):
-        validate_dataframe([1, 2], columns, rules)
+        validate_dataframe(cast(pd.DataFrame, [1, 2]), columns, rules)
 
 
 def test_unit_rejects_empty_data(clean_df, columns, rules):

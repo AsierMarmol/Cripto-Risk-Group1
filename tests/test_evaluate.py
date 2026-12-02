@@ -67,7 +67,7 @@ def test_unit_evaluate_model_rejects_objects_without_predict_proba():
     """Unit test: evaluate_model rejects objects without predict_proba."""
     x = pd.DataFrame({"a": [1.0], "symbol": ["BTCUSDT"]})
     with pytest.raises(TypeError, match="no predict_proba"):
-        evaluate_model(object(), x, [1], "symbol")
+        evaluate_model(object(), x, pd.Series([1], index=x.index), "symbol")
 
 
 def test_integration_evaluate_a_trained_pipeline():
