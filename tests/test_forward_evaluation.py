@@ -111,6 +111,7 @@ def test_average_precision_is_computed_on_common_rows_and_macro_weights_assets_e
     assert btc["model_ap"] == pytest.approx((1 + 2 / 3) / 2)
     assert btc["benchmark_ap"] == pytest.approx((1 / 3 + 2 / 4) / 2)
     macro = forward.summarize_assets({"BTCUSDT": btc, "ETHUSDT": eth})
+    assert macro is not None
     assert (macro["eligible"], macro["positives"]) == (9, 3)
     assert macro["prevalence"] == pytest.approx((0.5 + 0.2) / 2)
     assert macro["model_ap"] == pytest.approx(2 / 3)

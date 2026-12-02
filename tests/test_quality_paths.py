@@ -2,6 +2,7 @@
 
 import copy
 from types import SimpleNamespace
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -19,6 +20,16 @@ from src import (
     validate,
 )
 from tests.conftest import make_clean_candles, make_raw_candles
+
+
+class ReversedClassScorer:
+    """Expose the wrong class order to verify its rejection before scoring."""
+
+    classes_ = (1, 0)
+
+    def predict_proba(self, rows: pd.DataFrame, /) -> np.ndarray:
+        """Fail the test if a caller scores rows using reversed classes."""
+        raise AssertionError("Reversed classes must be rejected before scoring")
 
 
 @pytest.fixture
@@ -62,7 +73,8 @@ def test_unit_preprocessor_supports_a_single_declared_group(kind):
     numeric, categorical = (["value"], []) if kind == "numeric" else ([], ["symbol"])
     recipe = features.get_feature_preprocessor(numeric, categorical)
     # The only production fitting remains in train.py; tests may inspect an unfitted recipe.
-    assert [name for name, _, _ in recipe.transformers] == [
+    transformers = recipe.get_params(deep=False)["transformers"]
+    assert [name for name, _, _ in transformers] == [
         kind if kind == "numeric" else "symbol"
     ]
 
@@ -101,7 +113,7 @@ def test_unit_public_evaluation_rejects_incompatible_contract(case, classifier):
     if case == "indices":
         labels.index = labels.index + 1
     elif case == "classes":
-        model = SimpleNamespace(classes_=[1, 0])
+        model = ReversedClassScorer()
     expected = ["BTCUSDT", "ETHUSDT"] if case == "groups" else None
     with pytest.raises(
         ValueError, match="classification|indices|class mapping|configured assets"
@@ -124,11 +136,10 @@ def test_unit_public_inference_rejects_missing_probability_method_and_class_orde
 ):
     _, frame, _ = classifier
     with pytest.raises(TypeError, match="predict_proba"):
-        infer.run_inference(object(), frame)
+        # Deliberately pass an object without the required scoring method.
+        infer.run_inference(cast(candle_contract.BinaryScorer, object()), frame)
     with pytest.raises(ValueError, match="class mapping"):
-        infer.run_inference(
-            SimpleNamespace(classes_=[1, 0], predict_proba=lambda _: None), frame
-        )
+        infer.run_inference(ReversedClassScorer(), frame)
 
 
 def test_unit_loader_rejects_ambiguous_symbol_configuration(tmp_path, cfg):
@@ -148,12 +159,13 @@ def test_unit_generic_cleaning_preserves_input_and_removes_only_missing_targets_
     with pytest.raises(ValueError, match="Missing target"):
         clean_data.clean_dataframe(frame, target_column="absent")
     with pytest.raises(TypeError, match="DataFrame"):
-        clean_data.clean_dataframe([])
+        # Exercise the runtime type guard with a non-tabular value.
+        clean_data.clean_dataframe(cast(pd.DataFrame, []))
 
 
 def test_unit_cleaning_rejects_invalid_candle_duration(columns, rules):
     frame = make_raw_candles(3, 42).assign(symbol="BTCUSDT")
-    frame.loc[1, "close_time"] -= 1
+    frame.loc[1, "close_time"] = frame["close_time"].iloc[1] - 1
     with pytest.raises(ValueError, match="duration"):
         clean_data.clean_dataframe(frame, columns=columns, rules=rules)
 
@@ -164,7 +176,8 @@ def test_unit_cleaning_rejects_invalid_candle_duration(columns, rules):
 def test_unit_public_validation_rejects_invalid_rows(case, columns, rules):
     frame = make_clean_candles(3)
     if case == "type":
-        frame = []
+        # This case checks that a non-DataFrame is rejected.
+        frame = cast(pd.DataFrame, [])
     elif case == "empty":
         frame = frame.iloc[:0]
     elif case == "column":
@@ -172,7 +185,7 @@ def test_unit_public_validation_rejects_invalid_rows(case, columns, rules):
     elif case == "null":
         frame.loc[0, "close"] = np.nan
     elif case == "timezone":
-        frame.open_time = frame.open_time.dt.tz_convert("Europe/Madrid")
+        frame["open_time"] = frame["open_time"].dt.tz_convert("Europe/Madrid")
     elif case == "infinite":
         frame.loc[0, "volume"] = np.inf
     else:

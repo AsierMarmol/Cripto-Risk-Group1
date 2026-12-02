@@ -79,9 +79,13 @@ def parse_rows(text: str, source: str) -> list[list[str]]:
             raise CollectionError(f"{source}: unexpected row {row[:2]}")
         opened, closed = int(row[0]), int(row[6])
         if not to_us(START) <= opened < to_us(CUTOFF) or opened % MINUTE_US:
-            raise CollectionError(f"{source}: opening time {row[0]} is outside the snapshot")
+            raise CollectionError(
+                f"{source}: opening time {row[0]} is outside the snapshot"
+            )
         if closed != opened + MINUTE_US - 1:
-            raise CollectionError(f"{source}: closing time {row[6]} does not match its minute")
+            raise CollectionError(
+                f"{source}: closing time {row[6]} does not match its minute"
+            )
     return rows
 
 
@@ -94,12 +98,16 @@ def fetch_archive(symbol: str, kind: str, name: str) -> tuple[bytes, dict]:
         raise CollectionError(f"{name}: the published checksum does not match")
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         if archive.namelist() != [f"{name}.csv"]:
-            raise CollectionError(f"{name}: unexpected archive content {archive.namelist()}")
+            raise CollectionError(
+                f"{name}: unexpected archive content {archive.namelist()}"
+            )
         text = archive.read(f"{name}.csv")
     return text, {"url": url, "zip_sha256": sha256(content)}
 
 
-def fetch_klines(symbol: str, start: datetime, end: datetime) -> tuple[list[list], list[dict]]:
+def fetch_klines(
+    symbol: str, start: datetime, end: datetime
+) -> tuple[list[list], list[dict]]:
     """Read API pages from start up to end (exclusive); opening times stay in milliseconds."""
     rows, pages = [], []
     cursor, last = to_us(start) // 1000, to_us(end) // 1000 - 1
@@ -110,11 +118,15 @@ def fetch_klines(symbol: str, start: datetime, end: datetime) -> tuple[list[list
         )
         content = download(url)
         page = json.loads(content)
-        pages.append({"url": url, "response_sha256": sha256(content), "rows": len(page)})
+        pages.append(
+            {"url": url, "response_sha256": sha256(content), "rows": len(page)}
+        )
         if not page:
             break
         if page[0][0] < cursor:
-            raise CollectionError(f"{symbol}: the API returned a candle before the request")
+            raise CollectionError(
+                f"{symbol}: the API returned a candle before the request"
+            )
         rows += page
         cursor = page[-1][0] + 60_000
     return rows, pages
@@ -153,7 +165,9 @@ def summarize(symbol: str, rows: list[list[str]]) -> dict:
         for value in range(to_us(START), to_us(CUTOFF), MINUTE_US)
         if value not in seen
     ]
-    broken = [iso(opened) for opened, row in sorted(seen.items()) if not valid_prices(row)]
+    broken = [
+        iso(opened) for opened, row in sorted(seen.items()) if not valid_prices(row)
+    ]
     ordered = [int(row[0]) for row in rows]
     return {
         "first_open": iso(min(seen)) if seen else None,
@@ -183,7 +197,9 @@ def check_boundaries(symbol: str, rows: list[list[str]]) -> dict:
     with (ROOT / SEPTEMBER.format(symbol=symbol)).open(encoding="utf-8") as handle:
         last_open = int(handle.read().strip().splitlines()[-1].split(",")[0])
     if last_open != to_us(START) - MINUTE_US:
-        raise CollectionError(f"{symbol}: September does not end at the minute before the start")
+        raise CollectionError(
+            f"{symbol}: September does not end at the minute before the start"
+        )
     opens = {int(row[0]): row for row in rows}
     overlap, _ = fetch_klines(symbol, TAIL_START - timedelta(hours=1), TAIL_START)
     differing = []
@@ -193,11 +209,14 @@ def check_boundaries(symbol: str, rows: list[list[str]]) -> dict:
         if archived is None or not same_candle(archived, converted):
             differing.append(iso(int(converted[0])))
     if len(overlap) != 60 or differing:
-        raise CollectionError(f"{symbol}: API and archive differ in the overlap: {differing}")
+        raise CollectionError(
+            f"{symbol}: API and archive differ in the overlap: {differing}"
+        )
     return {
         "september_last_open": iso(last_open),
         "joins_september": to_us(START) in opens,
-        "joins_api_tail": {to_us(TAIL_START) - MINUTE_US, to_us(TAIL_START)} <= opens.keys(),
+        "joins_api_tail": {to_us(TAIL_START) - MINUTE_US, to_us(TAIL_START)}
+        <= opens.keys(),
         "api_archive_overlap_minutes_equal": len(overlap),
     }
 
@@ -209,6 +228,7 @@ def collect_symbol(symbol: str, output: Path) -> dict:
     inputs, rows = [], []
 
     def save(name: str, content: bytes, source: dict) -> None:
+        """Validate one archive, save its bytes and record its rows and checksum."""
         parsed = parse_rows(content.decode("ascii"), name)
         (folder / name).write_bytes(content)
         rows.extend(parsed)

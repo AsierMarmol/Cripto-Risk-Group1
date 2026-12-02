@@ -95,12 +95,16 @@ class HealthResponse(BaseModel):
 
 
 def git_commit() -> str:
-    """Outputs: the commit baked into the image, or local."""
+    """Inputs: the GIT_COMMIT environment variable set when building the image.
+    Outputs: the release commit, or "local" when unset.
+    Why: callers can match health checks and predictions to the deployed code."""
     return os.getenv("GIT_COMMIT") or "local"
 
 
 def model_version(bundle: dict | None) -> str:
-    """Outputs: the registry version baked into the image, otherwise the bundle's own version."""
+    """Inputs: the optional loaded bundle and the image's MODEL_VERSION setting.
+    Outputs: the image version, falling back to bundle metadata or "unloaded".
+    Why: both endpoints report the same model identifier during a release check."""
     baked = os.getenv("MODEL_VERSION")
     if baked:
         return baked
@@ -121,8 +125,10 @@ def load_bundle(path: Path) -> dict:
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Load settings and the model once; a failure leaves the service up and unhealthy.
-    Inference monitoring starts only when WANDB_MODE asks for it, and never blocks serving."""
+    """Inputs: the application whose state holds the shared prediction bundle.
+    Outputs: yields control after startup with the loaded bundle or None on failure.
+    Why: requests reuse one model and the health endpoint can report a failed load.
+    Inference monitoring starts only when WANDB_MODE asks for it and never blocks serving."""
     application.state.bundle = None
     application.state.monitor = None
     try:
@@ -149,7 +155,10 @@ app = FastAPI(title="Crypto Volatility Early-Warning API", lifespan=lifespan)
 async def log_request(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    """Give every response a correlation ID and write one log line with status and latency."""
+    """Inputs: the HTTP request and the next request handler.
+    Outputs: its response with an X-Correlation-ID header and a matching request log.
+    Why: the ID links a client response to its path, status and latency in Render logs.
+    """
     correlation_id = str(uuid.uuid4())
     request.state.correlation_id = correlation_id
     started = time.perf_counter()
@@ -170,7 +179,9 @@ async def log_request(
 async def report_invalid_body(
     _request: Request, error: RequestValidationError
 ) -> JSONResponse:
-    """Name each broken field without repeating its value, which may not be valid JSON (NaN)."""
+    """Inputs: the request and its Pydantic validation errors.
+    Outputs: HTTP 422 with each invalid field's location, message and error type.
+    Why: omitting the submitted value keeps the response valid JSON even for NaN."""
     detail = [
         {"loc": list(item["loc"]), "msg": item["msg"], "type": item["type"]}
         for item in error.errors()
@@ -180,13 +191,19 @@ async def report_invalid_body(
 
 @app.get("/", include_in_schema=False)
 def root() -> RedirectResponse:
-    """Send visitors to the interactive documentation, the only UI."""
+    """Inputs: a visit to the service root.
+    Outputs: a redirect to /docs.
+    Why: the interactive schema gives visitors a way to try the API."""
     return RedirectResponse("/docs")
 
 
-@app.get("/health", responses={503: {"model": HealthResponse}})
-def health(request: Request) -> HealthResponse:
-    """Report 200 when the model is loaded, otherwise 503 with the same fields."""
+@app.get(
+    "/health", response_model=HealthResponse, responses={503: {"model": HealthResponse}}
+)
+def health(request: Request) -> HealthResponse | JSONResponse:
+    """Inputs: the request's application state, including the loaded bundle.
+    Outputs: readiness, model version and Git commit; HTTP 503 when no bundle is loaded.
+    Why: deployment checks can verify which release is ready to serve predictions."""
     bundle = request.app.state.bundle
     body = HealthResponse(
         status="ok" if bundle is not None else "model_not_loaded",
@@ -207,7 +224,10 @@ def health(request: Request) -> HealthResponse:
     },
 )
 def predict(payload: PredictRequest, request: Request) -> PredictResponse:
-    """Score historical candles in replay mode; this is not a live trading alert."""
+    """Inputs: one symbol's candle window and the bundle in the request's application.
+    Outputs: replay risk score, decision time, horizon, symbol and release identifiers.
+    Why: a historical assessment can be traced to the model and code that produced it.
+    """
     bundle = request.app.state.bundle
     if bundle is None:
         raise HTTPException(status_code=503, detail="Model not loaded")
@@ -238,8 +258,9 @@ def predict(payload: PredictRequest, request: Request) -> PredictResponse:
 
 
 def record_prediction(request: Request, response: PredictResponse) -> None:
-    """Hand one successful prediction to the monitor, under the response's correlation ID.
-    A monitoring error is logged and never changes the prediction the client receives."""
+    """Inputs: the request, carrying its correlation ID and the optional monitor, and its response.
+    Outputs: one buffered prediction record when monitoring is on; nothing otherwise.
+    Why: the W&B row shares the response's ID; a monitoring error never changes the answer."""
     monitor = request.app.state.monitor
     if monitor is None:
         return

@@ -13,7 +13,10 @@ SOURCE_NAME = "wandb"
 def download_by_alias(
     cfg: dict, alias: str | None, output: Path, api: Any = None
 ) -> str:
-    """Resolve the alias once and atomically install its verified bundle."""
+    """Inputs: registry settings, optional alias, destination path and optional W&B client.
+    Outputs: the concrete artifact identifier after its SHA-256-verified bundle is installed.
+    Why: resolving the alias once and replacing the file atomically keeps the release consistent.
+    """
     entity = os.getenv("WANDB_ENTITY")
     if not entity:
         raise ValueError("Set WANDB_ENTITY to the team that owns the model")

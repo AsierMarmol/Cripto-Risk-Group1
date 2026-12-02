@@ -144,6 +144,9 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+      - name: Verify the reproduced pipeline matches the committed DVC lock
+        run: git diff --exit-code -- dvc.lock
+
       - name: Build the serving image
         run: |
           docker build --build-arg MODEL_VERSION=ci-build-check \

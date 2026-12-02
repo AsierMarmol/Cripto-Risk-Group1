@@ -41,7 +41,9 @@ parameters, predictor order, label rule and split boundaries. Fresh-process relo
 
 The Windows run recorded in the main README gave validation macro AP 0.514824 and final 0.414614 with the same
 data, cutoffs and validation benchmark. The exact cause of the observed cross-platform/build score difference was not isolated. Both pass the gate.
-The candidate remains `candidate_pending_review`; scores are uncalibrated and the final period is not a holdout.
+The notebook recorded `candidate_pending_review` at the time of this experiment. The team later selected
+the Linux-trained `v1` for historical replay. Its score is uncalibrated, and the original final period
+had prior analytical exposure. [Model card and subsequent forward evaluation](../README.md#model-card)
 
 `docs/figures/final_diagnostics_v2.png`: final-period precision–recall and reliability curves from the standalone run.
 

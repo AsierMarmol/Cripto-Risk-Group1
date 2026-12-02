@@ -84,6 +84,8 @@ conda env create -f environment.yml
 conda activate crypto-volatility-mlops
 ```
 
+In VS Code, run **Python: Select Interpreter** and choose the environment you just activated. Open a new terminal and run `python -c "import sys, numpy, pandas, fastapi; print(sys.executable, numpy.__version__, pandas.__version__)"`. The interpreter path should point to that same environment. If the editor reports a missing import, check this selection and the installed dependencies before changing the source.
+
 CI and Docker install the exact Linux x86-64 versions from `conda-lock.yml`. To rebuild them on Linux, with conda-lock 4.1.0 available:
 
 ```sh
