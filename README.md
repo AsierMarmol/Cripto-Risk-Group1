@@ -18,8 +18,8 @@ Analysts investigate price and volume alerts manually. Assessment time is unmeas
 | --- | --- | --- | --- |
 | Business | Median assessment time in seconds, from opening to submission, including score wait and corrections | Median of 20 formal manual assessments; practice cases excluded | By business day 10, assisted median at most 85% of manual median |
 | Quality | Mean checklist score and share of usable assessments | Same reviewer and checklist for both workflows | Both measures at least as high as manual; zero critical assisted errors |
-| ML | `average_precision`, equal-weight mean across BTC, ETH and SOL | Past-60-candle realized volatility on the same validation rows: 0.408660 | At least 1.20 × benchmark (0.490392); measured model 0.514824 (+25.98%) |
-| Operational | Live latency, freshness and cost per prediction | Local replay only | Set limits before serving |
+| ML | `average_precision`, equal-weight mean across BTC, ETH and SOL | Past-60-candle realized volatility on the same validation rows: 0.408660 | At least 1.20 × benchmark (0.490392); released Linux model 0.515145 (+26.06%) |
+| Operational | Live latency, freshness and cost per prediction | Classroom API supports historical replay | Measure costs and agree operating limits before operational use |
 
 Award one point each for facts and timestamps, interpretation, exposure implications, uncertainty and justified action. A usable assessment scores at least 4/5 with no critical error. Mask workflow labels during review where possible. Retain all failures and rework, exclude scheduled breaks and reviewer queues from timing, and report results by analyst.
 
@@ -49,7 +49,13 @@ Confirm participants, rates, case selection and the start date before timing. On
 
 ## Live links
 
-The source and release history are on [GitHub](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases). The [tracked baseline run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/gm3aepnl) records the model and validation metrics. The team will add the verified DVC remote and Render service as they become available.
+The classroom API serves an uncalibrated risk score for historical replay. The live health endpoint identifies its commit and model. [Render health](https://cripto-risk-group1.onrender.com/health) · [Released model training run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [DVC storage](https://dagshub.com/AsierMarmol/cripto-risk-group1) · [GitHub releases](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases)
+
+From the repository root, run the live smoke test for `v2.0.0`. It checks the deployed version and submits the committed BTC example.
+
+```sh
+python scripts/smoke_test.py --url https://cripto-risk-group1.onrender.com --expect-commit 161405532e0fa999414c36b76292b7ee1c321206 --expect-model-version crypto-volatility-model:v1 --timeout 180
+```
 
 ## Quick start
 
@@ -101,6 +107,14 @@ dvc pull
 
 In another shell, pass the token to the same `password` setting without saving it in the shell history. Credentials go to `.dvc/config.local`, which Git ignores. Never commit or share that file.
 
+From a fresh checkout, a grader can check read access with their own DagsHub account by fetching the evaluation manifest.
+
+```sh
+dvc pull data/evaluation/manifest.json.dvc
+```
+
+A successful pull places the checksummed file at `data/evaluation/manifest.json`. An HTTP 401 or 403 from DagsHub means the data access check still needs attention.
+
 `dvc status` compares the local files with the recorded fingerprints. Do not open and save a CSV, because that changes its fingerprint; `dvc checkout` restores it. The loader also accepts archives in another folder through `ML_RAW_DIR`, but DVC does not track that folder. [Raw data layout](data/raw/README.md)
 
 ## Run
@@ -111,7 +125,7 @@ After `dvc pull`, run the whole pipeline through DVC:
 dvc repro
 ```
 
-It runs `python -m src.main` when the code, settings or data changed, and updates `dvc.lock`. Commit the updated lock with the change that caused it. When the gate fails, the stage fails, no model is left behind and the lock is unchanged.
+It runs `python -m src.main` when the code, settings or data change. Commit the updated `dvc.lock` with the change that caused it. A failed gate stops the stage before it publishes a new model.
 
 `python -m src.main` uses the repository configuration. A successful gate returns exit code 0 and saves `models/model.joblib`, clean candles, the pre-test selection record, predictions and metrics. A failed gate returns 1, logs the decision and writes `reports/metrics.json` with `artifact: null`. Previous outputs may still exist. Read the current report before loading a model. Logs append to `logs/pipeline.log`.
 
@@ -197,7 +211,7 @@ Follow the [final delivery checklist](docs/DELIVERY_CHECKLIST.md) for graded cri
 
 ## Model card
 
-The planned [out-of-time Binance test](docs/DELIVERY_CHECKLIST.md#additional-binance-data-for-out-of-time-testing) extends coverage from October 2026 through the recorded 1 December cutoff. The table below reports the original evaluation periods.
+The classroom release serves `crypto-volatility-model:v1`. Its locked Linux validation macro AP was 0.515145 against a 0.490392 gate. The October–December snapshot passed data verification. Scoring that period follows joint review of the model comparison. [Released model](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [Out-of-time study](docs/DELIVERY_CHECKLIST.md#additional-binance-data-for-out-of-time-testing)
 
 Histogram Gradient Boosting uses BTC, ETH and SOL data. The training period is April 2025 through March 2026, validation is April through June 2026, and the historical final period is July through September 2026. Recorded Windows results follow.
 
@@ -226,7 +240,8 @@ Asier owns config, logging, quality gate, tracking, CD and release recovery. Gab
 
 ## Changelog
 
+- **2 December 2026 — `v2.0.0` deployed to Render.** Image `ghcr.io/asiermarmol/cripto-risk-group1:2.0.0` serves `crypto-volatility-model:v1`. The automated release check received HTTP 200 from both `GET /health` and a sample BTC `POST /predict`. Both responses identified commit `161405532e0fa999414c36b76292b7ee1c321206` and model `v1`. [GitHub release](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases/tag/v2.0.0) · [Deployment evidence](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46733331756/job/143131275070)
 - `v1.0.0` records the first source release. The first-deliverable evidence and original five-person assignments remain in its history.
 - PR #18 addressed business and inference feedback. PR #20 introduced the Linux dependency lock.
 - A1 moves runtime settings to YAML, adds persistent logs and prevents failed runs from publishing a new model.
-- A2 trained the candidate for the planned first live release (`v2.0.0`) at Git revision `d3594d9`. Validation macro AP was 0.514824 against a 0.490392 gate. The public W&B run records the selected baseline. The release downloader resolved the reviewed `prod` alias to `crypto-volatility-model:v0` and verified its SHA-256. Replay with the downloaded version reproduced one saved historical score per asset. The run fingerprint covers 54 input files. Asset DVC pointers were unavailable at that revision. [Baseline experiment](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/gm3aepnl)
+- A2 recorded the earlier `v0` baseline at Git revision `d3594d9`. Its validation macro AP was 0.514824 against a 0.490392 gate. The run fingerprint covered 54 input files before the asset DVC pointers were available. [Original baseline experiment](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/gm3aepnl)
