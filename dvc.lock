@@ -1,8 +1,12 @@
 schema: '2.0'
 stages:
   pipeline:
-    cmd: python -m src.main
+    cmd: python -m scripts.reproduce_pipeline
     deps:
+    - path: conda-lock.yml
+      hash: md5
+      md5: 4405b1cdc75027b947d4dfd6e897fb05
+      size: 189108
     - path: config.yaml
       hash: md5
       md5: f294a352164a89f8d24a1ba2a9742626
@@ -22,6 +26,10 @@ stages:
       md5: e130ab1f1be7e88272b4bf8923c7b39b.dir
       size: 117236348
       nfiles: 18
+    - path: scripts/reproduce_pipeline.py
+      hash: md5
+      md5: c0405ee5a72df68f3a41e77765b6aed3
+      size: 1313
     - path: src
       hash: md5
       md5: 26578d35769d87c36519c9495cbc39f1.dir
