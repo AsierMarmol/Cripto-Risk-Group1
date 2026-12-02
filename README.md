@@ -211,7 +211,7 @@ Follow the [final delivery checklist](docs/DELIVERY_CHECKLIST.md) for graded cri
 
 ## Model card
 
-The classroom release serves `crypto-volatility-model:v1`. Its locked Linux validation macro AP was 0.515145 against a 0.490392 gate. The October–December snapshot passed data verification. Scoring that period follows joint review of the model comparison. [Released model](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [Out-of-time study](docs/DELIVERY_CHECKLIST.md#additional-binance-data-for-out-of-time-testing)
+The classroom release serves `crypto-volatility-model:v1`. Its locked Linux validation macro average precision (AP) was 0.515145 against a 0.490392 gate. On the later October–December snapshot, the released model achieved higher AP than the benchmark for all three assets. [Released model](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [Later-period results](#octoberdecember-forward-evaluation)
 
 Histogram Gradient Boosting uses BTC, ETH and SOL data. The training period is April 2025 through March 2026, validation is April through June 2026, and the historical final period is July through September 2026. Recorded Windows results follow.
 
@@ -226,7 +226,7 @@ The final period has prior analytical exposure. The score is uncalibrated. Time 
 
 ### Linux release model decision · 2 December 2026
 
-Asier chose to retain the released `crypto-volatility-model:v1` (31 leaves) for historical replay. The 15-leaf candidate, `crypto-volatility-model:v2`, passed the validation gate and slightly improved ETH average precision (AP). Its lower BTC and SOL scores reduced the equal-weight mean AP by 0.001793. Both artifacts produce uncalibrated scores. Gabriel’s confirmation of this post-comparison decision is pending.
+Asier and Gabriel retained the released `crypto-volatility-model:v1` (31 leaves) for historical replay. The 15-leaf candidate, `crypto-volatility-model:v2`, passed the validation gate and slightly improved ETH average precision (AP). Its lower BTC and SOL scores reduced the equal-weight mean AP by 0.001793. Both artifacts produce uncalibrated scores. [Gabriel's approval of the model decision](https://github.com/AsierMarmol/Cripto-Risk-Group1/pull/34#pullrequestreview-6148897638)
 
 | Validation asset | 60-minute benchmark AP | Released v1 (31 leaves) | Candidate v2 (15 leaves) |
 | --- | ---: | ---: | ---: |
@@ -235,7 +235,32 @@ Asier chose to retain the released `crypto-volatility-model:v1` (31 leaves) for 
 | SOLUSDT | 0.384659 | 0.503005 | 0.500037 |
 | **Equal-weight mean** | **0.408660** | **0.515145** | **0.513352** |
 
-Both Linux runs used the same 54 Binance files, DVC input hashes and 393,078 validation rows from April through June 2026. Only the training parameter `max_leaf_nodes` changed. The required mean AP was 0.490392 (1.20 times the benchmark). The October–December 2026 snapshot remains reserved for evaluation after joint model selection. [Released model run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [15-leaf candidate run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/up1mccm0) · [Linux experiment workflow](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46787726826)
+Both Linux runs used the same 54 Binance files, DVC input hashes and 393,078 validation rows from April through June 2026. Only the training parameter `max_leaf_nodes` changed. The required mean AP was 0.490392 (1.20 times the benchmark). [Released model run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [15-leaf candidate run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/up1mccm0) · [Linux experiment workflow](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46787726826)
+
+### October–December forward evaluation
+
+**The frozen model beat the trailing-volatility benchmark for BTC, ETH and SOL.** Across the three assets, mean AP was **0.589404** for `v1` and **0.477410** for the benchmark, a gain of **0.111994 AP** or **23.46%** relative. The last row sums the counts and gives each asset equal weight in the prevalence and AP means. [Full-precision results](docs/forward_evaluation_results.json)
+
+| Asset | Eligible decisions | High-volatility outcomes | Prevalence | Model AP | Benchmark AP | Relative AP gain |
+|---|---:|---:|---:|---:|---:|---:|
+| BTCUSDT | 88,682 | 9,334 | 10.53% | 0.666442 | 0.572228 | +16.46% |
+| ETHUSDT | 88,682 | 5,406 | 6.10% | 0.541036 | 0.404044 | +33.91% |
+| SOLUSDT | 88,682 | 5,528 | 6.23% | 0.560734 | 0.455959 | +22.98% |
+| **All three** | **266,046** | **20,268** | **7.62%** | **0.589404** | **0.477410** | **+23.46%** |
+
+Eligible decisions ran from **1 October 2026 00:00 UTC** through **1 December 2026 14:01 UTC**, inclusive. Both rankings used identical rows. At each decision the model saw the last 60 completed candles. The benchmark used the 59 log returns inside that same window. September supplied the initial lookback only. A positive outcome required realized volatility over the next 15 one-minute returns to exceed the asset's original training cutoff. Each asset had 88,696 scheduled minutes. Its last 14 decisions lacked a full future window, and there were zero other exclusions.
+
+The team checked these archives for data quality before model selection. The published [pre-scoring commit](https://github.com/AsierMarmol/Cripto-Risk-Group1/commit/f1dd81b) fixes the model checksum, training cutoffs, snapshot and comparison. The results describe ranking performance on one historical period with overlapping windows. Calibration, analyst time savings and performance in future markets require separate evidence.
+
+To reproduce the study, use the project environment and DVC credentials from **Get the data**, and set `WANDB_ENTITY=asiermarmol-ie-university` with your W&B credentials as described in **Tracking and registry**. Run these commands from the repository root to restore the data, download the exact released model, and score the snapshot.
+
+```sh
+dvc pull
+python scripts/fetch_prod_model.py --alias v1
+python -m scripts.evaluate_forward
+```
+
+The evaluator verifies the frozen model, evaluation manifest, 96 evaluation CSVs and three September inputs. It writes the repeatable comparison to `reports/forward_evaluation.json`. [Study lock](docs/forward_evaluation_lock.json) · [Scoring script](scripts/evaluate_forward.py)
 
 ## Repository structure
 
