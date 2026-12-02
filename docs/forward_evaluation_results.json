@@ -1,0 +1,62 @@
+{
+  "study_lock_sha256": "f61599dbcff6671fb5df28854dc86bc8f9d1fec6aa18196a474b260c59f641cc",
+  "artifact": "asiermarmol-ie-university/crypto-volatility/crypto-volatility-model:v1",
+  "training_commit": "45601b17df0117bea8bee51ecd5675d55a3c34fb",
+  "model_sha256": "1d475897808231776ad745bbd7d72bcc725a1ff969c91cb6ddc99502c099c17f",
+  "manifest_sha256": "f8573e79466c4611a88d1e973c81dd5f4da9ebc398685d4dee2d357f3cbf0190",
+  "start_inclusive": "2026-10-01T00:00:00+00:00",
+  "cutoff_exclusive": "2026-12-01T14:16:00+00:00",
+  "assets": {
+    "BTCUSDT": {
+      "eligible": 88682,
+      "positives": 9334,
+      "prevalence": 0.10525247513587876,
+      "model_ap": 0.6664422991022277,
+      "benchmark_ap": 0.5722278983208705,
+      "ap_difference": 0.09421440078135723,
+      "relative_improvement": 0.1646448924594857,
+      "scheduled_decisions": 88696,
+      "excluded_at_cutoff": 14,
+      "excluded_incomplete_windows": 0,
+      "first_eligible_decision": "2026-10-01T00:00:00+00:00",
+      "last_eligible_decision": "2026-12-01T14:01:00+00:00"
+    },
+    "ETHUSDT": {
+      "eligible": 88682,
+      "positives": 5406,
+      "prevalence": 0.060959382963848355,
+      "model_ap": 0.541036128167328,
+      "benchmark_ap": 0.4040437437686674,
+      "ap_difference": 0.13699238439866063,
+      "relative_improvement": 0.33905334883020666,
+      "scheduled_decisions": 88696,
+      "excluded_at_cutoff": 14,
+      "excluded_incomplete_windows": 0,
+      "first_eligible_decision": "2026-10-01T00:00:00+00:00",
+      "last_eligible_decision": "2026-12-01T14:01:00+00:00"
+    },
+    "SOLUSDT": {
+      "eligible": 88682,
+      "positives": 5528,
+      "prevalence": 0.062335084910128326,
+      "model_ap": 0.5607336951483017,
+      "benchmark_ap": 0.45595871790438836,
+      "ap_difference": 0.10477497724391338,
+      "relative_improvement": 0.2297904900809113,
+      "scheduled_decisions": 88696,
+      "excluded_at_cutoff": 14,
+      "excluded_incomplete_windows": 0,
+      "first_eligible_decision": "2026-10-01T00:00:00+00:00",
+      "last_eligible_decision": "2026-12-01T14:01:00+00:00"
+    }
+  },
+  "macro": {
+    "eligible": 266046,
+    "positives": 20268,
+    "prevalence": 0.07618231433661848,
+    "model_ap": 0.5894040408059525,
+    "benchmark_ap": 0.47741011999797545,
+    "ap_difference": 0.1119939208079771,
+    "relative_improvement": 0.23458639881461255
+  }
+}
