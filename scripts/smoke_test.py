@@ -54,6 +54,20 @@ def send_request(
         return status, text
 
 
+def release_mismatch(
+    body: dict, expect_commit: str, expect_model_version: str
+) -> str | None:
+    """Describe the first requested release field that is missing or different."""
+    for field, expected in (
+        ("git_commit", expect_commit),
+        ("model_version", expect_model_version),
+    ):
+        actual = body.get(field)
+        if expected and actual != expected:
+            return f"{field} expected {expected!r}, got {actual!r}"
+    return None
+
+
 def wait_until_healthy(
     base_url: str,
     expect_commit: str,
@@ -64,7 +78,6 @@ def wait_until_healthy(
     """Inputs: base_url, optional expected values, timeout and interval in seconds.
     Outputs: the /health body once it is 200 with the expected values, or SmokeTestError.
     Why: a sleeping service needs time to wake up and an old release may still answer."""
-    expected = {"git_commit": expect_commit, "model_version": expect_model_version}
     deadline = time.monotonic() + timeout
     while True:
         remaining = max(1.0, deadline - time.monotonic())
@@ -73,7 +86,7 @@ def wait_until_healthy(
         )
         logger.info("/health returned %d: %s", status, body)
         if status == 200 and isinstance(body, dict):
-            if all(not value or body.get(key) == value for key, value in expected.items()):
+            if release_mismatch(body, expect_commit, expect_model_version) is None:
                 return body
         if time.monotonic() + interval > deadline:
             raise SmokeTestError(
@@ -83,14 +96,20 @@ def wait_until_healthy(
         time.sleep(interval)
 
 
-def check_prediction(base_url: str) -> float:
-    """Inputs: base_url.
+def check_prediction(
+    base_url: str, expect_commit: str = "", expect_model_version: str = ""
+) -> float:
+    """Inputs: base URL and optional release identity.
     Outputs: the risk score for the sample request, or SmokeTestError.
-    Why: a real payload must give a 200 answer with a score between 0 and 1."""
+    Why: a real payload must be scored by the expected release and return a score between 0 and 1.
+    """
     payload = json.loads(SAMPLE_REQUEST.read_text(encoding="utf-8"))
     status, body = send_request(f"{base_url}/predict", payload)
     if status != 200 or not isinstance(body, dict):
         raise SmokeTestError(f"/predict returned {status}: {body}")
+    mismatch = release_mismatch(body, expect_commit, expect_model_version)
+    if mismatch:
+        raise SmokeTestError(f"/predict release mismatch: {mismatch}")
     score = body.get("risk_score")
     is_number = isinstance(score, (int, float)) and not isinstance(score, bool)
     if not is_number or not 0 <= score <= 1:
@@ -104,12 +123,18 @@ def parse_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     Outputs: parsed arguments.
     Why: keep the command line contract in one place."""
     parser = argparse.ArgumentParser(description="Smoke test the Crypto Volatility API")
-    parser.add_argument("--url", required=True, help="Base URL, e.g. http://127.0.0.1:8000")
-    parser.add_argument("--expect-commit", default="", help="git_commit that /health must report")
+    parser.add_argument(
+        "--url", required=True, help="Base URL, e.g. http://127.0.0.1:8000"
+    )
+    parser.add_argument(
+        "--expect-commit",
+        default="",
+        help="git_commit that /health and /predict must report",
+    )
     parser.add_argument(
         "--expect-model-version",
         default="",
-        help="model_version that /health must report, e.g. crypto-volatility-model:v3",
+        help="model_version that /health and /predict must report, e.g. crypto-volatility-model:v3",
     )
     parser.add_argument("--timeout", type=float, default=120, help="Seconds to wait for /health")
     parser.add_argument("--interval", type=float, default=5, help="Seconds between /health checks")
@@ -127,7 +152,7 @@ def main(arguments: list[str] | None = None) -> int:
         wait_until_healthy(
             base_url, args.expect_commit, args.expect_model_version, args.timeout, args.interval
         )
-        check_prediction(base_url)
+        check_prediction(base_url, args.expect_commit, args.expect_model_version)
     except (SmokeTestError, OSError, ValueError) as error:
         logger.error("SMOKE TEST FAILED: %s", error)
         return 1
