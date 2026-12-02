@@ -12,7 +12,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -23,6 +23,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
 
+from src import monitoring
 from src.candle_contract import predict_candles
 from src.config import load_config
 from src.logger import configure_logging
@@ -126,8 +127,10 @@ def load_bundle(path: Path) -> dict:
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Inputs: the application whose state holds the shared prediction bundle.
     Outputs: yields control after startup with the loaded bundle or None on failure.
-    Why: requests reuse one model and the health endpoint can report a failed load."""
+    Why: requests reuse one model and the health endpoint can report a failed load.
+    Inference monitoring starts only when WANDB_MODE asks for it and never blocks serving."""
     application.state.bundle = None
+    application.state.monitor = None
     try:
         cfg = load_config(CONFIG_PATH)
         configure_logging(cfg["logging"]["level"])
@@ -135,7 +138,14 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         logger.info("Model loaded: %s", model_version(application.state.bundle))
     except Exception:
         logger.exception("Startup failed, no model is loaded")
+    else:
+        try:
+            application.state.monitor = monitoring.from_environment(cfg["wandb"]["project"])
+        except Exception:
+            logger.exception("Inference monitoring could not start; serving continues without it")
     yield
+    if application.state.monitor is not None:
+        application.state.monitor.close()
 
 
 app = FastAPI(title="Crypto Volatility Early-Warning API", lifespan=lifespan)
@@ -150,6 +160,7 @@ async def log_request(
     Why: the ID links a client response to its path, status and latency in Render logs.
     """
     correlation_id = str(uuid.uuid4())
+    request.state.correlation_id = correlation_id
     started = time.perf_counter()
     response = await call_next(request)
     response.headers["X-Correlation-ID"] = correlation_id
@@ -228,7 +239,7 @@ def predict(payload: PredictRequest, request: Request) -> PredictResponse:
             as_of=pd.Timestamp.now(tz="UTC"),
             symbol=payload.symbol,
         )
-        return PredictResponse(
+        response = PredictResponse(
             symbol=result["symbol"],
             risk_score=result["risk_score"],
             decision_time=result["decision_time"],
@@ -242,3 +253,24 @@ def predict(payload: PredictRequest, request: Request) -> PredictResponse:
     except Exception as error:
         logger.exception("Prediction failed")
         raise HTTPException(status_code=500, detail="Internal server error") from error
+    record_prediction(request, response)
+    return response
+
+
+def record_prediction(request: Request, response: PredictResponse) -> None:
+    """Inputs: the request, carrying its correlation ID and the optional monitor, and its response.
+    Outputs: one buffered prediction record when monitoring is on; nothing otherwise.
+    Why: the W&B row shares the response's ID; a monitoring error never changes the answer."""
+    monitor = request.app.state.monitor
+    if monitor is None:
+        return
+    try:
+        monitor.record(
+            {
+                **response.model_dump(),
+                "correlation_id": request.state.correlation_id,
+                "logged_at": datetime.now(tz=timezone.utc).isoformat(),
+            }
+        )
+    except Exception:
+        logger.exception("Could not buffer the prediction record")

@@ -169,6 +169,27 @@ A request holds `symbol` (BTCUSDT, ETHUSDT or SOLUSDT) and exactly 60 consecutiv
 
 Every response carries an `X-Correlation-ID` header, logged with the path, status and latency. Check a running service with `python scripts/smoke_test.py --url http://127.0.0.1:8000`. It exits with 1 when a check fails. [Input contract](data/inference/README.md)
 
+### Inference monitoring
+
+`src/monitoring.py` keeps each successful `/predict` answer as one prediction record. A request that gets 422, 503 or 500 creates no record. When 20 records are waiting, a background thread uploads them as the `inference_logs` table of a new W&B run with job type `inference-batch`. Records still waiting at shutdown are uploaded too. A lock keeps concurrent requests from losing or repeating a record. Uploads never delay or change a prediction.
+
+| Column | Meaning |
+| --- | --- |
+| `correlation_id` | The response's `X-Correlation-ID`, also in the service log line with path, status and latency |
+| `logged_at` | UTC time the service answered |
+| `decision_time`, `symbol`, `risk_score`, `horizon_minutes` | The prediction, as returned |
+| `model_version`, `git_commit` | The concrete W&B model and the release commit, as in `/health` |
+
+Monitoring is off unless `WANDB_MODE` is `online` or `offline`. It stays off in CI and tests, and the API serves normally without it. To switch it on in Render, open the service's **Environment** settings, add the following and redeploy:
+
+| Variable | Value |
+| --- | --- |
+| `WANDB_MODE` | `online` |
+| `WANDB_ENTITY` | `asiermarmol-ie-university` |
+| `WANDB_API_KEY` | The team's W&B key, entered as a secret value in Render only |
+
+The project comes from `wandb.project` in `config.yaml`. With `online` but no key, the service logs a warning and serves without monitoring. A successful upload logs `Inference upload complete: 20 prediction records`. A failed one logs `Inference upload FAILED` with the count and error, and those records are not retried. In online mode each batch run also records the served model artifact as its input, which links the table to the model's training run.
+
 ## Docker
 
 The image holds the locked runtime packages, `config.yaml`, the serving modules and one model. `.dockerignore` is an allow-list. Run the pipeline first so `models/model.joblib` exists, then:
