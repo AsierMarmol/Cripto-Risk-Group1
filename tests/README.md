@@ -1,10 +1,20 @@
 # Automated verification
 
-Activate the team Python 3.12 environment and run from the repository root:
+Activate the project Python 3.12 environment and run these commands from the repository root.
+The suite uses synthetic inputs and local doubles. It can run before a DVC download and without
+DagsHub, W&B or Render credentials. [Environment setup](../README.md#setup)
 
-```powershell
-python -m pytest -vv
-python -m flake8 src tests
+```sh
+python -m pytest --cov=src --cov-branch --cov-report=term-missing --cov-report=json:reports/grading_coverage.json --junitxml=reports/grading_tests.xml
+python -m flake8 --isolated --max-line-length=120 --extend-ignore=E203 src tests
+```
+
+Expect pytest to exit with zero and report zero skips. Inspect branch coverage in the JSON report.
+The CI job calculates the percentage from its covered and total branches. It runs the configured
+repository-wide lint as `python -m flake8`. [CI workflow](../.github/workflows/ci.yml)
+
+```sh
+python -c "import json; from pathlib import Path; t=json.loads(Path('reports/grading_coverage.json').read_text())['totals']; print(t['covered_branches'], '/', t['num_branches'], '=', round(100*t['covered_branches']/t['num_branches'], 2), '%')"
 ```
 
 Module owners add their tests first, record an actual expected failure, and then implement their module.
@@ -44,12 +54,27 @@ Only in-memory test flags exercise an approved artifact; no test promotes or sav
 combinations, chronological boundary errors, invalid model outputs and valid/invalid approval/freshness boundaries.
 It uses synthetic data; it never saves an approved model or relaxes the scientific quality gate.
 
-For grading, run the commands in the main README. Black uses its default 88-column layout and isort uses the
-same Black profile/width; the class Flake8 maximum remains 120. No lint messages or coverage branches are suppressed.
-Pylint contract warnings are reported honestly: fixed public argument names/signatures are preserved.
-The secret scanner flags the frozen notebook's embedded PNG as a high-entropy Base64 string; it is image data,
-not a credential. Do not remove frozen notebook content or hide a real finding to make the scan appear empty.
-See the main README for the latest measured suite and grading results.
+### Additional course tools
+
+The project environment includes pytest, pytest-cov and Flake8. To run the other checks in the
+class slides locally, use a copy of that environment so that Pylint can import the project
+dependencies and the locked training environment stays reproducible. From the repository root:
+
+```sh
+conda create --name crypto-grading --clone crypto-volatility-mlops
+conda activate crypto-grading
+python -m pip install pylint radon detect-secrets black isort
+python -m pylint src
+radon cc -s -a src
+detect-secrets scan
+python -m black --check .
+python -m isort --check-only .
+```
+
+The class targets Pylint 9.5/10 and average Radon grade A. Black and isort report formatting
+and import order. Inspect the secret scan's `results` entries individually. Both tracked
+notebooks now have empty outputs. A previous scan reported an embedded notebook image before
+the outputs were cleared. [Delivery checklist](../docs/DELIVERY_CHECKLIST.md)
 
 First-deliverable snapshot: 150 passed, zero failures/errors/skips; statement coverage 99.87%, branch coverage 99.29%.
 Two main.py branch outcomes remain outside the in-process coverage run; the actual full-data CLI was checked separately.

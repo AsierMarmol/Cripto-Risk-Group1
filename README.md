@@ -2,6 +2,8 @@
 
 > Test whether a reproducible volatility score helps analysts assess risk faster while meeting the same quality standard.
 
+[Run from a fresh clone](#quick-start) · [Get the data](#get-the-data) · [Use the API](#api) · [Reproduce the later-period evaluation](#octoberdecember-forward-evaluation)
+
 ## 1. Business case
 
 ### Context
@@ -45,11 +47,13 @@ At 200 assessments/month, an assumed **mean** saving of 1.5 minutes frees 5 anal
 
 ### Open gaps
 
-Confirm participants, rates, case selection and the start date before timing. On **days 8–10**, grade the 40 assessments and review actual effort and costs. Fund a larger trial only if timing, quality, the ML gate and the owner’s economic case all pass. For safe but inconclusive results, revise and retest on fresh cases. Stop if the workflow is unreliable or the economics are untenable. A student rehearsal supplies practice only. Live deployment requires calibration review and independent future evidence.
+Confirm participants, rates, case selection and the start date before timing. On **days 8–10**, grade the 40 assessments and review actual effort and costs. Fund a larger trial only if timing, quality, the ML gate and the owner’s economic case all pass. For safe but inconclusive results, revise and retest on fresh cases. Stop if the workflow is unreliable or the economics are untenable. A student rehearsal supplies practice only. Using the score as a probability or for operational alerts requires calibration review and independent future evidence.
 
 ## Live links
 
-The classroom API serves an uncalibrated risk score for historical replay. The live health endpoint identifies its commit and model. [Render health](https://cripto-risk-group1.onrender.com/health) · [Released model training run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [DVC storage](https://dagshub.com/AsierMarmol/cripto-risk-group1) · [GitHub releases](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases)
+The public classroom API scores historical candles. Open the interactive API docs to try the committed sample. The health endpoint identifies the running Git commit and model. [Interactive API](https://cripto-risk-group1.onrender.com/docs) · [Render health](https://cripto-risk-group1.onrender.com/health) · [Sample request](scripts/sample_request.json)
+
+The released container includes its model. The registry records the training run, and DagsHub holds the versioned inputs. [GHCR image](https://github.com/AsierMarmol/Cripto-Risk-Group1/pkgs/container/cripto-risk-group1) · [W&B project](https://wandb.ai/asiermarmol-ie-university/crypto-volatility) · [Released model training run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [DVC storage](https://dagshub.com/AsierMarmol/cripto-risk-group1) · [GitHub releases](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases)
 
 From the repository root, run the live smoke test for `v2.0.1`. It checks the deployed version and submits the committed BTC example.
 
@@ -59,13 +63,25 @@ python scripts/smoke_test.py --url https://cripto-risk-group1.onrender.com --exp
 
 ## Quick start
 
-From the repository root, activate the team environment and run the offline tests. Training uses the 54 monthly files. Set up tracking below first, or set `WANDB_MODE=disabled` in your local `.env` for training without an account.
+Install Git and a Conda distribution such as Miniforge. On Windows, open a Miniforge or Anaconda prompt if your current terminal cannot find `conda`. Clone once and run subsequent commands from the directory containing `config.yaml`. For an exact published version, run `git switch --detach v2.0.1` after cloning. [Git](https://git-scm.com/downloads) · [Miniforge](https://github.com/conda-forge/miniforge)
 
 ```sh
+git clone https://github.com/AsierMarmol/Cripto-Risk-Group1.git
+cd Cripto-Risk-Group1
+conda env create -f environment.yml
 conda activate crypto-volatility-mlops
-python -m pytest --cov=src --cov-branch
-python -m src.main --config config.yaml
+python -m pytest --cov=src --cov-branch --cov-report=term-missing
 ```
+
+The tests use synthetic candles and temporary directories. A successful run exits with code 0 and zero skips. They require no service accounts, dataset download or `.env`. For the exact Linux training build, use the locked environment in [Setup](#setup).
+
+| What you want to run | What you need after cloning |
+| --- | --- |
+| Try the live prediction | Python 3 and the [smoke command](#live-links). The sample and smoke client use the standard library. |
+| Run the published image locally | Docker with Linux containers. The [Docker instructions](#docker) use the public image and its bundled model. |
+| Train and reproduce the quality gate | [Local settings](#configuration-and-secrets), a DagsHub login, [the DVC data](#get-the-data) and [the training command](#run). |
+| Reproduce the October–December comparison | DVC inputs plus read access to W&B model `v1`. Follow the [frozen study instructions](#octoberdecember-forward-evaluation). |
+| Publish experiments or deploy your own service | Your own W&B workspace for training, or GitHub Actions, GHCR and Render for deployment. See [Tracking](#tracking-and-registry) and [CI/CD](#cicd). |
 
 ## How the pipeline works
 
@@ -73,23 +89,27 @@ Load Binance archives, normalize UTC opening times, clean and validate candles, 
 
 ## Configuration and secrets
 
-`config.yaml` defines paths, schema, windows, dates, estimator, logging and gate. Relative paths resolve from the YAML file. `ML_RAW_DIR` can point to existing archives. Copy `.env.example` to `.env` for local settings. The training CLI reads it at startup and gives existing environment variables priority. For automated runs, set Actions secrets `DAGSHUB_TOKEN` and `WANDB_API_KEY` and variables `DAGSHUB_USER` and `WANDB_ENTITY`. Keep local credentials in ignored files.
+`config.yaml` defines paths, schema, windows, dates, estimator, logging and gate. Before training, copy [.env.example](.env.example) to `.env` beside `config.yaml`. In PowerShell use `Copy-Item .env.example .env`; in Bash or zsh use `cp .env.example .env`. If you already have this file, edit it in place. The training CLI reads it at startup. Variables already set in the shell take precedence.
+
+| Local variable | When and how to set it |
+| --- | --- |
+| `WANDB_MODE` | `disabled` in the example trains locally. `offline` keeps W&B run files locally. Set `online` to send runs to your W&B workspace. |
+| `WANDB_ENTITY` | For online training, use a W&B user or team where you can create runs. For the published classroom model, use `asiermarmol-ie-university`. The W&B project name is `crypto-volatility` in `config.yaml`. |
+| `WANDB_API_KEY` | Your private W&B key for authenticated registry access or online logging. [W&B authorization](https://wandb.ai/authorize) |
+| `ML_RAW_DIR` | Optional existing directory containing the three symbol folders for the training CLI. Leave unset for DVC reproduction, which tracks the inputs under `data/raw/`. |
+
+Git ignores `.env` and `.dvc/config.local`. Each user supplies their own credentials. For an unattended runner, inject credentials from its secret store. Keep real values out of commands saved in history, logs, notebooks and commits. CI and Render read their own settings, listed under [CI/CD](#cicd) and [Inference monitoring](#inference-monitoring).
 
 ## Setup
 
-On macOS, Windows or Linux, create the environment from `environment.yml`:
+The quick start uses `environment.yml` for macOS, Windows or Linux. In VS Code, run **Python: Select Interpreter** and choose the environment you just activated. Open a new terminal and run `python -c "import sys, numpy, pandas, fastapi; print(sys.executable, numpy.__version__, pandas.__version__)"`. The interpreter path should point to that same environment. On Windows a fresh Conda prompt with the environment activated also sets the native library paths used by SciPy.
+
+For checksum-level reproduction, use Linux x86-64 (including compatible WSL) and the lock used by CI. From the repository root in a Conda-enabled shell, create and activate a separate environment:
 
 ```sh
-conda env create -f environment.yml
-conda activate crypto-volatility-mlops
-```
-
-In VS Code, run **Python: Select Interpreter** and choose the environment you just activated. Open a new terminal and run `python -c "import sys, numpy, pandas, fastapi; print(sys.executable, numpy.__version__, pandas.__version__)"`. The interpreter path should point to that same environment. If the editor reports a missing import, check this selection and the installed dependencies before changing the source.
-
-CI and Docker install the exact Linux x86-64 versions from `conda-lock.yml`. To rebuild them on Linux, with conda-lock 4.1.0 available:
-
-```sh
-conda-lock install --name crypto-volatility-mlops conda-lock.yml
+conda create -n crypto-lock-tool -c conda-forge --override-channels -y conda-lock=4.1.0
+conda run -n crypto-lock-tool conda-lock install --name crypto-locked conda-lock.yml
+conda activate crypto-locked
 ```
 
 `environment.yml` pins the libraries that shape the saved model. After editing it, run `conda-lock -p linux-64 -f environment.yml` and commit both files together.
@@ -98,16 +118,17 @@ conda-lock install --name crypto-volatility-mlops conda-lock.yml
 
 The 54 monthly CSVs (about 362 MB) live on DagsHub. Git keeps one DVC pointer per asset: `data/raw/BTCUSDT.dvc`, `ETHUSDT.dvc` and `SOLUSDT.dvc`. The shared remote is in `.dvc/config`.
 
-Create an access token in your DagsHub user settings. Set your own username once, then enter the token without showing it. In a macOS zsh terminal, replace `your-dagshub-username` and run:
+Sign in to DagsHub and create a personal access token. Keep the existing `dagshub` remote for this project's inputs. For an interactive terminal on Windows, macOS or Linux, replace `YOUR_DAGSHUB_USERNAME` below with your login. At the password prompt, paste your token. [DagsHub token settings](https://dagshub.com/user/settings/tokens)
 
 ```sh
 dvc remote modify dagshub --local auth basic
-dvc remote modify dagshub --local user your-dagshub-username
-read -rs "T?DagsHub token: " && dvc remote modify dagshub --local password "$T"; unset T
+dvc remote modify dagshub --local user YOUR_DAGSHUB_USERNAME
+dvc remote modify dagshub --local ask_password true
 dvc pull
+dvc status --cloud
 ```
 
-In another shell, pass the token to the same `password` setting without saving it in the shell history. Credentials go to `.dvc/config.local`, which Git ignores. Never commit or share that file.
+On success, the three symbol directories under `data/raw/` contain 18 monthly files each, and `data/evaluation/manifest.json` exists. The cloud check should report that the cache and remote are in sync. A missing cache file or checkout error means the pull is incomplete. In CI, a noninteractive runner takes `DAGSHUB_USER` and `DAGSHUB_TOKEN` from Actions and sets the local remote's `user` and `password` before pulling. The workflow shows the exact commands. [CI workflow](.github/workflows/ci.yml)
 
 From a fresh checkout, a grader can check read access with their own DagsHub account by fetching the evaluation manifest.
 
@@ -121,10 +142,11 @@ A successful pull places the checksummed file at `data/evaluation/manifest.json`
 
 ## Run
 
-After `dvc pull`, run the whole pipeline through DVC:
+After `dvc pull`, with the project environment active and `WANDB_MODE=disabled` in your local `.env` for untracked training, run the pipeline. On the locked Linux build, the last command should exit 0 with an empty diff.
 
 ```sh
 dvc repro
+git diff --exit-code -- dvc.lock
 ```
 
 DVC starts `src.main` through `scripts.reproduce_pipeline`. The launcher fixes the training thread counts and, on Linux x86-64, the numerical routines used for price logarithms. This matters because near-equal volatility scores can change rank in the last decimal places and the fitted model stores its thread count. To reproduce the committed output checksums, use the locked Linux environment and `dvc repro`. Commit the updated `dvc.lock` with the change that caused it. A failed gate stops the stage before it publishes a new model.
@@ -135,19 +157,23 @@ Run `python -m flake8 --isolated --max-line-length=120 --extend-ignore=E203 src 
 
 ## Tracking and registry
 
-Set `WANDB_ENTITY` and your private `WANDB_API_KEY` in the ignored `.env`. Run `python -m src.main` with `WANDB_MODE=online` to log the training revision, configuration, per-asset and mean AP, benchmark, gate and final-period diagnostics. Each available committed DVC pointer supplies an asset checksum. Missing pointers are recorded as null. The run also records a fingerprint of the SHA-256 manifest of the files actually read.
+To publish a training run, set `WANDB_MODE=online`, your own writable `WANDB_ENTITY` and your private `WANDB_API_KEY` in the ignored `.env`. Run `python -m src.main` to log the training revision, configuration, per-asset and mean AP, benchmark, gate and final-period diagnostics. Each available committed DVC pointer supplies an asset checksum. Missing pointers are recorded as null. The run also records a fingerprint of the SHA-256 manifest of the files actually read.
 
-Only a passing validation run publishes a model artifact. A reviewer checks the gate, chooses a concrete version of `crypto-volatility-model` and assigns the `prod` alias in W&B. The model remains uncalibrated. With `WANDB_ENTITY` and `WANDB_API_KEY` available in the shell, run `python scripts/fetch_prod_model.py` to download that alias, verify its SHA-256 and print the resolved `MODEL_VERSION`. Use `--output` to download to a separate file for verification.
+Only a passing validation run publishes a model artifact. A reviewer chooses a concrete version of `crypto-volatility-model` and assigns the `prod` alias in W&B. To fetch the released classroom model, set `WANDB_ENTITY=asiermarmol-ie-university` and your own W&B key in `.env`. The downloader reads **process environment variables**. Load the file explicitly with the command below, or inject the same values through your runner. The downloader verifies SHA-256 and prints `MODEL_VERSION=crypto-volatility-model:v1`. Its default destination is `models/model.joblib`. Supply `--output` to keep a local training artifact there.
+
+```sh
+python -m dotenv -f .env run --no-override -- python scripts/fetch_prod_model.py --alias v1
+```
 
 ## API
 
-`src/api.py` loads `models/model.joblib` once and scores through `src/candle_contract.py`. It serves **historical replay** with an uncalibrated ranking score. It is not a probability or a live alert. After a passing run:
+`src/api.py` loads `models/model.joblib` once and scores through `src/candle_contract.py`. It serves **historical replay** with an uncalibrated ranking score. After a passing local training run or downloading the verified model to its default destination, start the API:
 
 ```sh
 uvicorn src.api:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs, or send the committed sample (the last 60 BTCUSDT candles of September 2026). On Windows PowerShell write `curl.exe`:
+Leave that terminal running. In a second terminal at the repository root, open http://127.0.0.1:8000/docs or send the committed sample (the last 60 BTCUSDT candles of September 2026). On Windows PowerShell use `curl.exe` in the command below.
 
 ```sh
 curl http://127.0.0.1:8000/predict -H "Content-Type: application/json" --data "@scripts/sample_request.json"
@@ -180,7 +206,7 @@ Every response carries an `X-Correlation-ID` header, logged with the path, statu
 | `decision_time`, `symbol`, `risk_score`, `horizon_minutes` | The prediction, as returned |
 | `model_version`, `git_commit` | The concrete W&B model and the release commit, as in `/health` |
 
-Monitoring is off unless `WANDB_MODE` is `online` or `offline`. It stays off in CI and tests, and the API serves normally without it. To switch it on in Render, open the service's **Environment** settings, add the following and redeploy:
+Monitoring is off unless the API process receives `WANDB_MODE=online` or `offline`. For local monitoring, start Uvicorn with `uvicorn src.api:app --env-file .env` after choosing the desired mode. CI disables W&B. For Render, add these values to the service's **Environment** settings and apply them to the intended release image.
 
 | Variable | Value |
 | --- | --- |
@@ -193,7 +219,16 @@ The project comes from `wandb.project` in `config.yaml`. With `online` but no ke
 
 ## Docker
 
-The image holds the locked runtime packages, `config.yaml`, the serving modules and one model. `.dockerignore` is an allow-list. Run the pipeline first so `models/model.joblib` exists, then:
+To run the exact public classroom image on your machine, start Docker with Linux containers. In a repository-root terminal run:
+
+```sh
+docker run -d --platform linux/amd64 --name crypto-replay -p 127.0.0.1:8000:8000 ghcr.io/asiermarmol/cripto-risk-group1:2.0.1
+python scripts/smoke_test.py --url http://127.0.0.1:8000 --expect-commit 53aac7c7903e588ed9554a224be2a81c86ff13d7 --expect-model-version crypto-volatility-model:v1 --timeout 180
+docker stop crypto-replay
+docker rm crypto-replay
+```
+
+The public image contains the locked runtime, configuration, serving modules and selected model. To **build your own** image, first train or fetch a model at `models/model.joblib`. Run these commands from the repository root in Bash or PowerShell, with port 8000 available:
 
 ```sh
 docker build --platform linux/amd64 --build-arg MODEL_VERSION=local-test --build-arg GIT_COMMIT=$(git rev-parse HEAD) -t crypto-api:local .
@@ -215,11 +250,19 @@ docker rm -f crypto-api
 
 W&B is off in CI, and the model trained there is never published. Each run shows the gate result in its summary and keeps the pipeline log, metrics, coverage and lock as an artifact. The first green run was on [PR #27](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46679863627).
 
-Gabriel owns lint, training, tests and image-build CI. Asier owns release-triggered CD. Squash reviewed `feature/*` PRs into `dev`. For release, review `dev` into `main` and create a merge commit. Require `lint` and `test-and-build` on both branches.
+To run the workflows in your own fork, enable GitHub Actions and set the following under **Settings → Secrets and variables → Actions**. A clone or fork does not inherit the team's credentials. A pull request from an external fork does not receive repository secrets.
+
+| Workflow | Repository secrets | Repository variables and access |
+| --- | --- | --- |
+| CI data pull | `DAGSHUB_TOKEN` from your own DagsHub account | `DAGSHUB_USER` is the matching username with read access to the configured DVC remote. |
+| Release image | `WANDB_API_KEY` | `WANDB_ENTITY` owns the selected artifact. GitHub supplies `GITHUB_TOKEN` automatically. The image job needs `packages: write` and the repository needs Actions write access to an existing GHCR package. |
+| Deploy to Render | `RENDER_DEPLOY_HOOK_URL` from the image-backed service’s Deploy Hook | `RENDER_SERVICE_URL` is the service’s public HTTPS base URL. Set the health check path to `/health`. |
+
+Squash reviewed `feature/*` PRs into `dev`. For release, review `dev` into `main` and create a merge commit. Require `lint` and `test-and-build` on both branches.
 
 ## Releases and rollback
 
-Publishing a GitHub Release tagged `vX.Y.Z` from `main` starts [CD - Deploy to Render](.github/workflows/deploy.yml). The [release guard](.github/workflows/release-guard.yml) resolves the tag to its reviewed commit. CD runs CI on that commit, verifies the W&B `prod` download, smoke-tests the image and publishes it to GHCR. Set the repository secret `RENDER_DEPLOY_HOOK_URL` and variable `RENDER_SERVICE_URL` when the Render image-backed service is ready. Make the first GHCR image public, connect Render, then re-run the failed deploy job if it was waiting for those settings.
+Publishing a GitHub Release tagged `vX.Y.Z` from `main` starts [CD - Deploy to Render](.github/workflows/deploy.yml). The [release guard](.github/workflows/release-guard.yml) resolves the tag to its reviewed commit. CD runs CI on that commit, verifies the W&B `prod` download, smoke-tests the image and publishes it to GHCR. On first setup, make the published image public, create a Render **Web Service → Existing Image** using that GHCR tag, and configure the deploy hook and HTTPS service URL listed above. Leave Docker Command blank to use the image's startup command. If the run had stopped at **Check Render settings**, re-run the failed deploy job after saving them. The publish job rejects attempts to overwrite an existing version.
 
 To roll back or roll forward, open **Actions → CD - Deploy to Render → Run workflow**, select `main`, and enter the previously published tag. The workflow reads the commit and model version from the image and deploys its digest. The smoke test from the selected `main` revision checks that both `/health` and the sample `/predict` response report that commit and model version, including when deploying an older tag. The run summary records the digest and model version. Record the successful run link and observed values for each release.
 
@@ -276,12 +319,12 @@ Eligible decisions ran from **1 October 2026 00:00 UTC** through **1 December 20
 
 The team checked these archives for data quality before model selection. The published [pre-scoring commit](https://github.com/AsierMarmol/Cripto-Risk-Group1/commit/f1dd81b) fixes the model checksum, training cutoffs, snapshot and comparison. The results describe ranking performance on one historical period with overlapping windows. Calibration, analyst time savings and performance in future markets require separate evidence.
 
-To reproduce the study, use the project environment and DVC credentials from **Get the data**, and set `WANDB_ENTITY=asiermarmol-ie-university` with your W&B credentials as described in **Tracking and registry**. Run these commands from the repository root to restore the data, download the exact released model, and score the snapshot.
+To reproduce the study, use the environment and DVC login from [Get the data](#get-the-data). Set the classroom `WANDB_ENTITY` and your own key as described in [Tracking and registry](#tracking-and-registry). Download the frozen release bundle to a separate file so the study can run alongside local training.
 
 ```sh
 dvc pull
-python scripts/fetch_prod_model.py --alias v1
-python -m scripts.evaluate_forward
+python -m dotenv -f .env run --no-override -- python scripts/fetch_prod_model.py --alias v1 --output models/forward-v1.joblib
+python -m scripts.evaluate_forward --model models/forward-v1.joblib
 ```
 
 The evaluator verifies the frozen model, evaluation manifest, 96 evaluation CSVs and three September inputs. It writes the repeatable comparison to `reports/forward_evaluation.json`. [Study lock](docs/forward_evaluation_lock.json) · [Scoring script](scripts/evaluate_forward.py)
@@ -291,14 +334,17 @@ The evaluator verifies the frozen model, evaluation manifest, 96 evaluation CSVs
 | Location | Contents |
 | --- | --- |
 | `src/`, `tests/` | Configuration, logging, pipeline, inference and automated checks |
-| `data/raw/`, `data/processed/`, `data/inference/` | Input inventory, generated clean candles and replay schema |
+| `data/raw/`, `data/evaluation/` | Historical training inventory and separate October–December evaluation snapshot |
+| `data/processed/`, `data/inference/` | Generated clean candles and replay request contract |
 | `models/`, `reports/`, `logs/` | Local fitted bundle, evaluation and diagnostics |
 | `notebooks/`, `docs/figures/` | Research reference, modular walkthrough and figures |
+| `scripts/`, `.github/workflows/` | Study, smoke and release tools, plus the CI/CD workflows |
+| `docs/evidence/`, `docs/DELIVERY_CHECKLIST.md` | Release records and remaining submission checks |
 | `config.yaml`, `environment.yml`, `conda-lock.yml` | Runtime settings, environment and Linux lock |
 
 ## Team
 
-Asier owns config, logging, quality gate, tracking, CD and release recovery. Gabriel owns the environment, DVC, serving, Docker, CI and monitoring integration. Each reviews the other's PRs. [Team brief and original contributors](TEAM_BRIEF.md)
+Asier implemented configuration, logging, the quality gate, tracking, CD and release recovery. Gabriel implemented the environment, DVC, serving, Docker, CI and monitoring integration. Asier now runs the final verification and release tasks. Protected branches require a teammate's approval. [Team brief and original contributors](TEAM_BRIEF.md)
 
 ## Changelog
 

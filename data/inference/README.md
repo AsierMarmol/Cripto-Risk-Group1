@@ -18,22 +18,31 @@ Supply a pandas DataFrame with exactly 60 completed consecutive one-minute candl
 | trades | Finite nonnegative integer trade count |
 
 The historical loader calls the trade-count field `trade_count`; rename it to `trades` for this raw contract.
-Order rows by opening time, with no duplicate or missing minutes. Missing symbols, incomplete/invalid windows,
-naive timestamps and unsupported assets raise an error instead of silently producing a score.
+Order rows by opening time, with no duplicate or missing minutes. Missing symbols, incomplete or invalid windows,
+naive timestamps and unsupported assets raise an error.
 `as_of` must explicitly declare a timezone and be at or after the final input candle closes.
 Choose `unit="us"` for historical integers or `unit="ms"` for REST integers; datetimes must include a timezone.
 
+To reproduce a local prediction, first train or fetch a trusted bundle at `models/model.joblib`.
+Run this example from the repository root with the project environment active. It reads the same BTC window used by the HTTP smoke test. [Training](../../README.md#run) · [Released model download](../../README.md#tracking-and-registry)
+
 ```python
+import json
 from pathlib import Path
+
+import pandas as pd
+
 from src import infer
 
-# window is the caller-supplied DataFrame satisfying the contract above.
+sample = json.loads(Path("scripts/sample_request.json").read_text(encoding="utf-8"))
+window = pd.DataFrame(sample["candles"]).assign(symbol=sample["symbol"])
+window["open_time"] = pd.to_datetime(window["open_time"], utc=True)
 score = infer.score_candles(
     window,
     Path("models/model.joblib"),
-    as_of="2026-09-30T23:45:00+00:00",
-    unit="ms",
+    as_of=window["open_time"].iloc[-1] + pd.Timedelta(minutes=1),
 )
+print(score["symbol"], score["decision_time"], score["risk_score"])
 ```
 
 The result contains symbol, risk_score, decision_time, model_version, horizon_minutes, mode, status,
