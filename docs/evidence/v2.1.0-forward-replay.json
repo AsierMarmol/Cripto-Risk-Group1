@@ -1,0 +1,95 @@
+{
+  "release_commit": "bc5479cfa0be0c65b4a8ef71c37cc86cb5239d2a",
+  "version": "crypto-volatility-model:v1",
+  "model_sha256": "1d475897808231776ad745bbd7d72bcc725a1ff969c91cb6ddc99502c099c17f",
+  "raw_csv_checksum_match_by_asset": {
+    "BTCUSDT": 18,
+    "ETHUSDT": 18,
+    "SOLUSDT": 18
+  },
+  "forward_files_sha256_match_by_asset": {
+    "BTCUSDT": 32,
+    "ETHUSDT": 32,
+    "SOLUSDT": 32
+  },
+  "forward_candles_by_asset": {
+    "BTCUSDT": 88696,
+    "ETHUSDT": 88696,
+    "SOLUSDT": 88696
+  },
+  "bounds_utc": {
+    "BTCUSDT": [
+      "2026-10-01T00:00:00+00:00",
+      "2026-12-01T14:15:00+00:00"
+    ],
+    "ETHUSDT": [
+      "2026-10-01T00:00:00+00:00",
+      "2026-12-01T14:15:00+00:00"
+    ],
+    "SOLUSDT": [
+      "2026-10-01T00:00:00+00:00",
+      "2026-12-01T14:15:00+00:00"
+    ]
+  },
+  "json_data_matches_committed_report": true,
+  "generated_sha256": "43b73102d38aab64e41dde09c275c28d0ad8f6a25167c7ac6a4464cf33a88fba",
+  "matches_raw_git_bytes": true,
+  "git_blob_content_sha256": "43b73102d38aab64e41dde09c275c28d0ad8f6a25167c7ac6a4464cf33a88fba",
+  "committed_worktree_sha256": "72a6e8d37ae442caac25316b339dc04f8c2d1e68dda00fca5227aaeda3764367",
+  "macro": {
+    "eligible": 266046,
+    "positives": 20268,
+    "prevalence": 0.07618231433661848,
+    "model_ap": 0.5894040408059525,
+    "benchmark_ap": 0.47741011999797545,
+    "ap_difference": 0.1119939208079771,
+    "relative_improvement": 0.23458639881461255
+  },
+  "assets": {
+    "BTCUSDT": {
+      "eligible": 88682,
+      "positives": 9334,
+      "prevalence": 0.10525247513587876,
+      "model_ap": 0.6664422991022277,
+      "benchmark_ap": 0.5722278983208705,
+      "ap_difference": 0.09421440078135723,
+      "relative_improvement": 0.1646448924594857,
+      "scheduled_decisions": 88696,
+      "excluded_at_cutoff": 14,
+      "excluded_incomplete_windows": 0,
+      "first_eligible_decision": "2026-10-01T00:00:00+00:00",
+      "last_eligible_decision": "2026-12-01T14:01:00+00:00"
+    },
+    "ETHUSDT": {
+      "eligible": 88682,
+      "positives": 5406,
+      "prevalence": 0.060959382963848355,
+      "model_ap": 0.541036128167328,
+      "benchmark_ap": 0.4040437437686674,
+      "ap_difference": 0.13699238439866063,
+      "relative_improvement": 0.33905334883020666,
+      "scheduled_decisions": 88696,
+      "excluded_at_cutoff": 14,
+      "excluded_incomplete_windows": 0,
+      "first_eligible_decision": "2026-10-01T00:00:00+00:00",
+      "last_eligible_decision": "2026-12-01T14:01:00+00:00"
+    },
+    "SOLUSDT": {
+      "eligible": 88682,
+      "positives": 5528,
+      "prevalence": 0.062335084910128326,
+      "model_ap": 0.5607336951483017,
+      "benchmark_ap": 0.45595871790438836,
+      "ap_difference": 0.10477497724391338,
+      "relative_improvement": 0.2297904900809113,
+      "scheduled_decisions": 88696,
+      "excluded_at_cutoff": 14,
+      "excluded_incomplete_windows": 0,
+      "first_eligible_decision": "2026-10-01T00:00:00+00:00",
+      "last_eligible_decision": "2026-12-01T14:01:00+00:00"
+    }
+  },
+  "platform": "win32",
+  "python": "3.12.16",
+  "temp_credential_config_removed": true
+}

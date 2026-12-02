@@ -55,18 +55,18 @@ The public classroom API scores historical candles. Open the interactive API doc
 
 The released container includes its model. The registry records the training run, and DagsHub holds the versioned inputs. [GHCR image](https://github.com/AsierMarmol/Cripto-Risk-Group1/pkgs/container/cripto-risk-group1) · [W&B project](https://wandb.ai/asiermarmol-ie-university/crypto-volatility) · [Released model training run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [DVC storage](https://dagshub.com/AsierMarmol/cripto-risk-group1) · [GitHub releases](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases)
 
-From the repository root, run the live smoke test for `v2.0.1`. The free Render service can take time to wake up. The script retries health checks, then submits the committed BTC example and prints `SMOKE TEST PASSED` when both responses match the expected release.
+The grading release is `v2.1.0` at commit `bc5479c`. It serves the selected model `crypto-volatility-model:v1`. From the repository root, run the smoke test below. It waits for the free Render service to wake up, submits the committed BTC example and prints `SMOKE TEST PASSED` when both responses match the release. [Release](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases/tag/v2.1.0) · [Verification results](docs/DELIVERY_CHECKLIST.md#final-release-sign-off)
 
 ```sh
-python scripts/smoke_test.py --url https://cripto-risk-group1.onrender.com --expect-commit 53aac7c7903e588ed9554a224be2a81c86ff13d7 --expect-model-version crypto-volatility-model:v1 --timeout 180
+python scripts/smoke_test.py --url https://cripto-risk-group1.onrender.com --expect-commit bc5479cfa0be0c65b4a8ef71c37cc86cb5239d2a --expect-model-version crypto-volatility-model:v1 --timeout 180
 ```
 
 ## Quick start
 
-Install Git and a Conda distribution such as Miniforge. On Windows, open a Miniforge or Anaconda prompt if your current terminal cannot find `conda`. Clone once and run subsequent commands from the directory containing `config.yaml`. For an exact published version, run `git switch --detach v2.0.1` after cloning. [Git](https://git-scm.com/downloads) · [Miniforge](https://github.com/conda-forge/miniforge)
+Install Git and a Conda distribution such as Miniforge. On Windows, open a Miniforge or Anaconda prompt if your current terminal cannot find `conda`. The clone command checks out the grading release. Run the remaining commands from the directory containing `config.yaml`. [Git](https://git-scm.com/downloads) · [Miniforge](https://github.com/conda-forge/miniforge)
 
 ```sh
-git clone https://github.com/AsierMarmol/Cripto-Risk-Group1.git
+git clone --branch v2.1.0 --single-branch https://github.com/AsierMarmol/Cripto-Risk-Group1.git
 cd Cripto-Risk-Group1
 conda env create -f environment.yml
 conda activate crypto-volatility-mlops
@@ -213,7 +213,7 @@ Monitoring is off unless the API process receives `WANDB_MODE=online` or `offlin
 | `WANDB_MODE` | `online` |
 | `WANDB_ENTITY` | `asiermarmol-ie-university` |
 | `WANDB_API_KEY` | The team's W&B key, entered as a secret value in Render only |
-| `SSL_CERT_FILE` | `/opt/conda/envs/crypto/ssl/cacert.pem`, the CA bundle used by the W&B uploader in the `v2.0.1` image |
+| `SSL_CERT_FILE` | `/opt/conda/envs/crypto/ssl/cacert.pem`, the Conda environment's CA bundle for the W&B uploader |
 
 The project comes from `wandb.project` in `config.yaml`. With `online` but no key, the service logs a warning and serves without monitoring. A successful upload logs `Inference upload complete: 20 prediction records`. A failed one logs `Inference upload FAILED` with the count and error, and those records are not retried. In online mode each batch run also records the served model artifact as its input, which links the table to the model's training run.
 
@@ -222,8 +222,8 @@ The project comes from `wandb.project` in `config.yaml`. With `online` but no ke
 To run the exact public classroom image on your machine, start Docker with Linux containers. In a repository-root terminal run:
 
 ```sh
-docker run -d --platform linux/amd64 --name crypto-replay -p 127.0.0.1:8000:8000 ghcr.io/asiermarmol/cripto-risk-group1:2.0.1
-python scripts/smoke_test.py --url http://127.0.0.1:8000 --expect-commit 53aac7c7903e588ed9554a224be2a81c86ff13d7 --expect-model-version crypto-volatility-model:v1 --timeout 180
+docker run -d --platform linux/amd64 --name crypto-replay -p 127.0.0.1:8000:8000 ghcr.io/asiermarmol/cripto-risk-group1:2.1.0
+python scripts/smoke_test.py --url http://127.0.0.1:8000 --expect-commit bc5479cfa0be0c65b4a8ef71c37cc86cb5239d2a --expect-model-version crypto-volatility-model:v1 --timeout 180
 docker stop crypto-replay
 docker rm crypto-replay
 ```
@@ -348,6 +348,7 @@ Asier implemented configuration, logging, the quality gate, tracking, CD and rel
 
 ## Changelog
 
+- **2 December 2026 — `v2.1.0` documents prediction monitoring and release recovery.** On `v2.0.1`, all 20 BTC, ETH and SOL prediction requests returned HTTP 200 and appeared in W&B. One BTC correlation ID connects the client response, Render log and W&B row. The smoke test passed after rollback to `v2.0.0` and after restoring `v2.0.1`. This release adds fresh-clone instructions and continues to serve `crypto-volatility-model:v1`. [Release](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases/tag/v2.1.0) · [Prediction trace](docs/evidence/monitoring-trace.md) · [Recovery checks](docs/evidence/release-recovery.md)
 - **2 December 2026 — `v2.0.1` added prediction monitoring.** Render serves the selected model `crypto-volatility-model:v1` and uploads buffered prediction records to W&B. The team restored this release after testing the rollback to `v2.0.0`. [GitHub release](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases/tag/v2.0.1) · [Deployment workflow run](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46937559985)
 - **2 December 2026 — `v2.0.0` deployed to Render.** Image `ghcr.io/asiermarmol/cripto-risk-group1:2.0.0` serves `crypto-volatility-model:v1`. The automated release check received HTTP 200 from both `GET /health` and a sample BTC `POST /predict`. Both responses identified commit `161405532e0fa999414c36b76292b7ee1c321206` and model `v1`. [GitHub release](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases/tag/v2.0.0) · [Deployment evidence](https://github.com/AsierMarmol/Cripto-Risk-Group1/actions/runs/46733331756/job/143131275070)
 - `v1.0.0` records the first source release. The first-deliverable evidence and original five-person assignments remain in its history.
