@@ -51,6 +51,8 @@ Confirm participants, rates, case selection and the start date before timing. On
 
 ## Live links
 
+[Watch the group presentation (7 min 22 sec)](https://drive.google.com/file/d/1zmo9s4h77tsXss3TMweMPD6iJymEeX7w/view). The recording ends with a live Bitcoin prediction on Render.
+
 The public classroom API scores historical candles. Open the interactive API docs to try the committed sample. The health endpoint identifies the running Git commit and model. [Interactive API](https://cripto-risk-group1.onrender.com/docs) · [Render health](https://cripto-risk-group1.onrender.com/health) · [Sample request](scripts/sample_request.json)
 
 The released container includes its model. The registry records the training run, and DagsHub holds the versioned inputs. [GHCR image](https://github.com/AsierMarmol/Cripto-Risk-Group1/pkgs/container/cripto-risk-group1) · [W&B project](https://wandb.ai/asiermarmol-ie-university/crypto-volatility) · [Released model training run](https://wandb.ai/asiermarmol-ie-university/crypto-volatility/runs/maixx649) · [DVC storage](https://dagshub.com/AsierMarmol/cripto-risk-group1) · [GitHub releases](https://github.com/AsierMarmol/Cripto-Risk-Group1/releases)
