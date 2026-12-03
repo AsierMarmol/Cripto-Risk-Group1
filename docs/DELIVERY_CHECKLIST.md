@@ -53,7 +53,7 @@ Grading tag `v2.1.0` points to `bc5479cfa0be0c65b4a8ef71c37cc86cb5239d2a`. The r
 
 | Criterion | Weight | Evidence to collect |
 | --- | ---: | --- |
-| Business value video | 20% | Deferred team deliverable. The repository task at final submission is to add the verified link to the README. |
+| Business value video | 20% | The [group presentation](../README.md#live-links) runs 7 min 22 sec and shows the release, its deployment and a live prediction. The recording is viewable without signing in. |
 | Pipeline, configuration and logging | 10% | Clean DVC execution, repo-relative configuration, console and file logs; tracked-tree secret scan triaged. |
 | Data versioning and gate | 10% | Fresh pull, reproducible lock, no raw CSV in Git, passing and failing gate evidence. |
 | Tracking and registry | 10% | Pushed training revision, three data hashes, signed-out run access, actual shipped model equals the human-selected artifact. |
